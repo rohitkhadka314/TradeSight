@@ -1,16 +1,80 @@
-# React + Vite
+# ForeSight - Stock Market Prediction Platform
 
-This template provides a minimal setup to get React working in Vite with HMR and some ESLint rules.
+ForeSight is a full-stack application for stock market prediction and analysis, featuring a React frontend and Python backend with ML capabilities.
 
-Currently, two official plugins are available:
+## Project Structure
 
-- [@vitejs/plugin-react](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react) uses [Babel](https://babeljs.io/) (or [oxc](https://oxc.rs) when used in [rolldown-vite](https://vite.dev/guide/rolldown)) for Fast Refresh
-- [@vitejs/plugin-react-swc](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react-swc) uses [SWC](https://swc.rs/) for Fast Refresh
+```
+ForeSight/
+├── frontend/          # React + Vite frontend
+├── backend/           # Python backend with ML models
+├── notebooks/         # Jupyter notebooks for analysis
+└── ForeSight/         # Python virtual environment
+```
 
-## React Compiler
+## Getting Started
 
-The React Compiler is not enabled on this template because of its impact on dev & build performances. To add it, see [this documentation](https://react.dev/learn/react-compiler/installation).
+### Frontend Setup
 
-## Expanding the ESLint configuration
+Navigate to the frontend directory and install dependencies:
 
-If you are developing a production application, we recommend using TypeScript with type-aware lint rules enabled. Check out the [TS template](https://github.com/vitejs/vite/tree/main/packages/create-vite/template-react-ts) for information on how to integrate TypeScript and [`typescript-eslint`](https://typescript-eslint.io) in your project.
+```bash
+cd frontend
+npm install
+npm run dev
+```
+
+The frontend will be available at `http://localhost:5173` (or the port Vite assigns).
+
+### Backend Setup
+
+1. Activate the virtual environment:
+   ```bash
+   # Windows PowerShell
+   .\ForeSight\Scripts\Activate.ps1
+   
+   # Or if renamed to .venv
+   .\.venv\Scripts\Activate.ps1
+   ```
+
+2. Install Python dependencies:
+   ```bash
+   cd backend
+   pip install -r requirements.txt
+   ```
+
+3. Run the backend:
+   ```bash
+   python main.py
+   ```
+
+### Working with Notebooks
+
+Notebooks are located in the `notebooks/` directory. The data path in notebooks references `../backend/data/NEPSE.csv`.
+
+To run notebooks:
+```bash
+# Activate virtual environment first
+.\ForeSight\Scripts\Activate.ps1
+
+# Start Jupyter
+jupyter notebook
+```
+
+## Available Scripts
+
+### Frontend (from `frontend/` directory)
+- `npm run dev` - Start development server
+- `npm run build` - Build for production
+- `npm run preview` - Preview production build
+- `npm run lint` - Run ESLint
+
+## Technologies
+
+- **Frontend**: React 19, Vite, Tailwind CSS
+- **Backend**: Python, Nixtla (TimeGPT), TA-Lib, Pandas
+- **Notebooks**: Jupyter
+
+## Note
+
+After reorganization, all frontend commands must be run from the `frontend/` directory. The `package.json` file is now located there.
