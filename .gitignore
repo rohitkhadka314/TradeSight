@@ -62,3 +62,5 @@ env/
 
 # Data files (uncomment if you don't want to track data)
 # backend/data/*.csv
+foreSight.db
+Recordings/
