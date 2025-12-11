@@ -1,4 +1,5 @@
 """
-ML models for stock prediction
+Models package.
 """
 
+from backend.models.user import User  # re-export for convenience
