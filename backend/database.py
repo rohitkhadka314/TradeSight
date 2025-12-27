@@ -14,11 +14,27 @@ DATABASE_URL = os.getenv(
     "sqlite:///./foresight.db",
 )
 
+# If DATABASE_URL is not explicitly set and env var isn't set, use SQLite
+if not os.getenv("DATABASE_URL"):
+    DATABASE_URL = "sqlite:///./foresight.db"
+
 # If using SQLite, we need connect_args; otherwise None.
 connect_args = {"check_same_thread": False} if DATABASE_URL.startswith("sqlite") else {}
 
 # Engine and session configuration.
-engine = create_engine(DATABASE_URL, connect_args=connect_args)
+# Try to create engine with the configured database URL
+engine = None
+try:
+    engine = create_engine(DATABASE_URL, connect_args=connect_args, echo=False, pool_pre_ping=True)
+    # Test the connection
+    with engine.connect() as conn:
+        pass
+except Exception as e:
+    # print(f"Failed to connect to {DATABASE_URL}, falling back to SQLite")
+    DATABASE_URL = "sqlite:///./foresight.db"
+    connect_args = {"check_same_thread": False}
+    engine = create_engine(DATABASE_URL, connect_args=connect_args, echo=False)
+
 SessionLocal = sessionmaker(autocommit=False, autoflush=False, bind=engine)
 
 # Base class for models.

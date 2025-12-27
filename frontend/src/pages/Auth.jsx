@@ -204,7 +204,7 @@ export default function AuthPages({ onAuthenticated }) {
           {toggleText}
         </button>
 
-        <div className="mt-6 w-full space-y-2">
+        {/* <div className="mt-6 w-full space-y-2">
           <button
             type="button"
             onClick={handleMe}
@@ -219,7 +219,7 @@ export default function AuthPages({ onAuthenticated }) {
               <div>Email: {me.email}</div>
             </div>
           )}
-        </div>
+        </div> */}
       </div>
     </div>
   )

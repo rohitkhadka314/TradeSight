@@ -3,7 +3,6 @@ Forecast endpoint using TimeGPT and the NEPSE historical dataset.
 """
 
 import os
-from functools import lru_cache
 from pathlib import Path
 from typing import List
 
@@ -15,23 +14,60 @@ from dotenv import load_dotenv
 from backend import schemas
 from backend.api.auth import get_current_user
 from backend.database import get_db
+from backend.utils.data_cleaner import clean_financial_data, prepare_nixtla_format, validate_cleaned_data, standardize_column_names
 
 router = APIRouter(prefix="/forecast", tags=["forecast"])
 
-DATA_PATH = Path(__file__).resolve().parent.parent / "data" / "NEPSE.csv"
+DATA_DIR = Path(__file__).resolve().parent.parent / "data"
 
 load_dotenv()
-@lru_cache(maxsize=1)
-def load_history() -> pd.DataFrame:
-    """Load and preprocess NEPSE historical data."""
-    if not DATA_PATH.exists():
-        raise FileNotFoundError(f"Dataset not found at {DATA_PATH}")
-    df = pd.read_csv(DATA_PATH, parse_dates=["date"])
-    # Ensure required columns exist
-    if not {"date", "close"}.issubset(df.columns):
-        raise ValueError("Dataset missing required columns: date, close")
-    df = df[["date", "close"]].dropna().sort_values("date").reset_index(drop=True)
-    return df
+
+def get_available_tickers() -> List[str]:
+    """Get list of available ticker CSV files."""
+    if not DATA_DIR.exists():
+        return []
+    csv_files = sorted([f.stem for f in DATA_DIR.glob("*.csv")])
+    return csv_files
+
+
+def load_history(ticker: str) -> pd.DataFrame:
+    """Load and preprocess historical data for a given ticker.
+    
+    Applies comprehensive data cleaning based on demo.ipynb approach:
+    - Handles different column naming conventions (Date vs date, Close vs close)
+    - Removes duplicates
+    - Fills gaps in daily data
+    - Handles null values
+    - Validates data quality
+    """
+    data_path = DATA_DIR / f"{ticker}.csv"
+    if not data_path.exists():
+        raise FileNotFoundError(f"Dataset not found for ticker {ticker} at {data_path}")
+    
+    # Load CSV without parsing dates yet (to handle standardization first)
+    df = pd.read_csv(data_path)
+    
+    # Standardize column names (handles Date vs date, Close vs close, etc.)
+    try:
+        df, date_col, price_col = standardize_column_names(df)
+    except ValueError as exc:
+        raise ValueError(f"Invalid dataset format for {ticker}: {exc}") from exc
+    
+    # Now parse the date column
+    df[date_col] = pd.to_datetime(df[date_col])
+    
+    # Clean the financial data using the demo.ipynb approach
+    df_cleaned = clean_financial_data(
+        df,
+        date_column=date_col,
+        price_column=price_col
+    )
+    
+    # Select relevant columns and return
+    df_cleaned = df_cleaned[["date", "close"]].copy()
+    
+    return df_cleaned
+
 
 
 def get_timegpt_client() -> NixtlaClient:
@@ -45,47 +81,54 @@ def get_timegpt_client() -> NixtlaClient:
     return NixtlaClient(api_key=api_key)
 
 
+@router.get("/tickers", tags=["forecast"])
+def get_tickers():
+    """
+    Get list of available tickers.
+    """
+    tickers = get_available_tickers()
+    return {"tickers": tickers}
+
+
 @router.get("", response_model=schemas.ForecastResponse)
 def forecast(
-    days: int = Query(7, ge=1, le=30, description="Number of days to forecast"),
+    ticker: str = Query("NEPSE", description="Stock ticker symbol"),
+    days: int = Query(7, ge=5, le=30, description="Number of days to forecast (must be between 5 and 30)"),
     db: Session = Depends(get_db),  # noqa: ARG001 - kept for symmetry/extension
     current_user=Depends(get_current_user),
 ):
     """
-    Generate a forecast for the NEPSE index using TimeGPT.
+    Generate a forecast for a given ticker using TimeGPT.
     Requires authentication.
     """
+    available_tickers = get_available_tickers()
+    if ticker not in available_tickers:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail=f"Invalid ticker '{ticker}'. Available tickers: {', '.join(available_tickers)}",
+        )
+
     try:
-        history = load_history()
+        history = load_history(ticker)
     except (FileNotFoundError, ValueError) as exc:
         raise HTTPException(
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR, detail=str(exc)
         ) from exc
 
-    # Prepare data for TimeGPT: ensure daily frequency, no gaps, no duplicates
-    hist = history.copy()
-    hist["date"] = pd.to_datetime(hist["date"]).dt.normalize()
-    hist = (
-        hist.sort_values("date")
-        .drop_duplicates(subset=["date"], keep="first")
-        .set_index("date")
+    # Prepare data for TimeGPT using cleaned data and Nixtla format
+    df_nixtla = prepare_nixtla_format(
+        history,
+        ticker=ticker,
+        date_column="date",
+        price_column="close"
     )
-    full_range = pd.date_range(hist.index.min(), hist.index.max(), freq="D")
-    hist_filled = hist.reindex(full_range).ffill()
-    hist_filled.index.name = "ds"
-    hist_filled = (
-        hist_filled.reset_index()
-        .rename(columns={"index": "ds", "close": "y"})
-        .astype({"y": "float64"})
-    )
-
-    df_nixtla = pd.DataFrame(
-        {
-            "unique_id": "NEPSE",
-            "ds": hist_filled["ds"],
-            "y": hist_filled["y"],
-        }
-    )
+    
+    # Validate cleaned data quality
+    if not validate_cleaned_data(df_nixtla):
+        raise HTTPException(
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            detail="Data validation failed. Check data quality.",
+        )
 
     client = get_timegpt_client()
 

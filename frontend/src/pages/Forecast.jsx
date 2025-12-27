@@ -10,6 +10,7 @@ const LineSeries = ({ data, color = '#21cfa4', strokeWidth = 2, height = 180, pa
   const maxY = Math.max(...values)
   const spanY = maxY - minY || 1
   const width = Math.max(data.length - 1, 1)
+
   const points = data
     .map((d, i) => {
       const x = padding + (width === 0 ? 0 : (i / width) * (300 - padding * 2))
@@ -17,6 +18,7 @@ const LineSeries = ({ data, color = '#21cfa4', strokeWidth = 2, height = 180, pa
       return `${x},${y}`
     })
     .join(' ')
+
   return (
     <svg viewBox={`0 0 300 ${height}`} className="w-full h-48">
       <defs>
@@ -25,6 +27,7 @@ const LineSeries = ({ data, color = '#21cfa4', strokeWidth = 2, height = 180, pa
           <stop offset="100%" stopColor={color} stopOpacity="0" />
         </linearGradient>
       </defs>
+
       <polyline
         fill="none"
         stroke={color}
@@ -33,6 +36,7 @@ const LineSeries = ({ data, color = '#21cfa4', strokeWidth = 2, height = 180, pa
         strokeLinecap="round"
         points={points}
       />
+
       <polygon
         points={`${points} ${padding + 300 - padding * 2},${height - padding} ${padding},${height - padding}`}
         fill={`url(#lineFill-${color})`}
@@ -42,6 +46,8 @@ const LineSeries = ({ data, color = '#21cfa4', strokeWidth = 2, height = 180, pa
 }
 
 export default function ForecastPage({ token, onLogout }) {
+  const [ticker, setTicker] = useState('NEPSE')
+  const [tickers, setTickers] = useState([])
   const [days, setDays] = useState(7)
   const [historical, setHistorical] = useState([])
   const [forecast, setForecast] = useState([])
@@ -54,23 +60,57 @@ export default function ForecastPage({ token, onLogout }) {
     setMessage('')
   }
 
+  // Fetch available tickers on component mount
+  useEffect(() => {
+    const fetchTickers = async () => {
+      try {
+        const res = await fetch(`${API_BASE}/forecast/tickers`, {
+          headers: {
+            Authorization: `Bearer ${token}`,
+          },
+        })
+        const data = await res.json()
+        setTickers(data.tickers || [])
+        if (data.tickers && data.tickers.length > 0 && !data.tickers.includes('NEPSE')) {
+          setTicker(data.tickers[0])
+        }
+      } catch (err) {
+        console.error('Failed to fetch tickers:', err)
+      }
+    }
+
+    if (token) {
+      fetchTickers()
+    }
+  }, [token])
+
   const fetchForecast = async () => {
     if (!token) {
       setError('Not authenticated. Please log in.')
       return
     }
+
     setLoading(true)
     resetMessages()
+
     try {
-      const res = await fetch(`${API_BASE}/forecast?days=${days}`, {
+      const res = await fetch(`${API_BASE}/forecast?ticker=${ticker}&days=${days}`, {
         headers: {
           Authorization: `Bearer ${token}`,
         },
       })
+
       const data = await res.json()
+
+      // Handle FastAPI validation error (422)
       if (!res.ok) {
+        if (res.status === 422 && Array.isArray(data.detail)) {
+          const validationMsg = data.detail[0]?.msg || 'Invalid input'
+          throw new Error(validationMsg)
+        }
         throw new Error(data.detail || 'Failed to fetch forecast')
       }
+
       setHistorical(data.historical || [])
       setForecast(data.forecast || [])
       setMessage('Forecast loaded')
@@ -82,22 +122,30 @@ export default function ForecastPage({ token, onLogout }) {
   }
 
   useEffect(() => {
-    fetchForecast()
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [])
+    if (ticker) {
+      fetchForecast()
+    }
+  }, [ticker])
 
   const handleSubmit = (e) => {
     e.preventDefault()
+
+    if (days < 5 || days > 30) {
+      setError('Days must be between 5 and 30.')
+      return
+    }
+
     fetchForecast()
   }
 
   const historicalSeries = useMemo(
     () => historical.map((d) => ({ date: d.date, value: d.close })),
-    [historical],
+    [historical]
   )
+
   const forecastSeries = useMemo(
     () => forecast.map((d) => ({ date: d.date, value: d.forecast })),
-    [forecast],
+    [forecast]
   )
 
   return (
@@ -109,10 +157,11 @@ export default function ForecastPage({ token, onLogout }) {
               <LineChart className="h-6 w-6 text-[#0b0b0d]" strokeWidth={2.2} />
             </div>
             <div>
-              <h1 className="text-white text-2xl font-semibold">Forecast</h1>
-              <p className="text-sm text-gray-400">NEPSE index forecast via TimeGPT</p>
+              <h1 className="text-white text-2xl font-semibold">Stock Forecast</h1>
+              <p className="text-sm text-gray-400">{ticker} forecast via TimeGPT</p>
             </div>
           </div>
+
           <button
             type="button"
             onClick={onLogout}
@@ -122,16 +171,35 @@ export default function ForecastPage({ token, onLogout }) {
           </button>
         </div>
 
-        <form onSubmit={handleSubmit} className="flex items-center space-x-3 mb-6">
-          <label className="text-gray-300 text-sm">Days to forecast</label>
-          <input
-            type="number"
-            min={1}
-            max={30}
-            value={days}
-            onChange={(e) => setDays(Number(e.target.value))}
-            className="w-20 rounded-lg bg-[#0f0f12] border border-[#1f1f24] text-white px-3 py-2 focus:border-[#1cd4a8] focus:outline-none transition"
-          />
+        <form onSubmit={handleSubmit} className="flex flex-wrap items-center gap-3 mb-6">
+          <div className="flex items-center space-x-3">
+            <label className="text-gray-300 text-sm">Ticker</label>
+            <select
+              value={ticker}
+              onChange={(e) => setTicker(e.target.value)}
+              className="rounded-lg bg-[#0f0f12] border border-[#1f1f24] text-white px-3 py-2 focus:border-[#1cd4a8] focus:outline-none transition"
+            >
+              {tickers.map((t) => (
+                <option key={t} value={t}>
+                  {t}
+                </option>
+              ))}
+            </select>
+          </div>
+
+          <div className="flex items-center space-x-3">
+            <label className="text-gray-300 text-sm">Days to forecast</label>
+
+            <input
+              type="number"
+              min={5}
+              max={30}
+              value={days}
+              onChange={(e) => setDays(Number(e.target.value))}
+              className="w-20 rounded-lg bg-[#0f0f12] border border-[#1f1f24] text-white px-3 py-2 focus:border-[#1cd4a8] focus:outline-none transition"
+            />
+          </div>
+
           <button
             type="submit"
             disabled={loading}
@@ -139,6 +207,7 @@ export default function ForecastPage({ token, onLogout }) {
           >
             {loading ? 'Loading...' : 'Refresh'}
           </button>
+
           {message && <span className="text-sm text-emerald-400">{message}</span>}
           {error && <span className="text-sm text-red-400">{error}</span>}
         </form>
@@ -161,7 +230,9 @@ export default function ForecastPage({ token, onLogout }) {
           </div>
 
           <div className="bg-[#0f0f12] border border-[#1f1f24] rounded-xl p-4">
-            <h2 className="text-white text-lg font-semibold mb-3">Forecast (next {days} days)</h2>
+            <h2 className="text-white text-lg font-semibold mb-3">
+              Forecast (next {days} days)
+            </h2>
             <LineSeries data={forecastSeries} color="#4ade80" />
             <div className="max-h-48 overflow-y-auto text-sm text-gray-300 space-y-1 mt-3">
               {forecast.map((point, idx) => (
@@ -177,4 +248,3 @@ export default function ForecastPage({ token, onLogout }) {
     </div>
   )
 }
-

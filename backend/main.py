@@ -9,10 +9,21 @@ from backend.api import auth, forecast
 from backend.database import Base, engine
 from backend import models  # noqa: F401 - ensures models are registered for metadata
 
-# Create DB tables (for simple dev scenarios; prefer migrations in production).
-Base.metadata.create_all(bind=engine)
+
+def init_db():
+    """Initialize database tables. Called on first request or manually."""
+    try:
+        Base.metadata.create_all(bind=engine)
+    except Exception as e:
+        print(f"Warning: Could not create database tables: {e}")
+        print("Using default SQLite database at ./foresight.db")
 
 app = FastAPI(title="ForeSight API", version="1.0.0")
+
+# Initialize database on startup
+@app.on_event("startup")
+def startup():
+    init_db()
 
 # Basic CORS setup for local development.
 app.add_middleware(
