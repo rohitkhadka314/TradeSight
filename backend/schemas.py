@@ -49,4 +49,8 @@ class ForecastPoint(BaseModel):
 class ForecastResponse(BaseModel):
     historical: list[HistoricalPoint]
     forecast: list[ForecastPoint]
+    price_action_features: Optional[dict] = None  # Feature summary when price action is enabled
+    forecast_error: Optional[str] = None  # Error message if forecast failed but historical data available
+
+
 

@@ -30,7 +30,7 @@ def get_available_tickers() -> List[str]:
     return csv_files
 
 
-def load_history(ticker: str) -> pd.DataFrame:
+def load_history(ticker: str, include_ohlcv: bool = False) -> pd.DataFrame:
     """Load and preprocess historical data for a given ticker.
     
     Applies comprehensive data cleaning based on demo.ipynb approach:
@@ -39,6 +39,10 @@ def load_history(ticker: str) -> pd.DataFrame:
     - Fills gaps in daily data
     - Handles null values
     - Validates data quality
+    
+    Args:
+        ticker: Stock ticker symbol
+        include_ohlcv: If True, return full OHLCV data. If False, return only date and close.
     """
     data_path = DATA_DIR / f"{ticker}.csv"
     if not data_path.exists():
@@ -63,10 +67,14 @@ def load_history(ticker: str) -> pd.DataFrame:
         price_column=price_col
     )
     
-    # Select relevant columns and return
-    df_cleaned = df_cleaned[["date", "close"]].copy()
-    
-    return df_cleaned
+    # Return either full OHLCV or just date + close
+    if include_ohlcv:
+        # Return all available columns
+        return df_cleaned
+    else:
+        # Select only date and close for basic forecasting
+        df_cleaned = df_cleaned[["date", "close"]].copy()
+        return df_cleaned
 
 
 
@@ -94,12 +102,16 @@ def get_tickers():
 def forecast(
     ticker: str = Query("NEPSE", description="Stock ticker symbol"),
     days: int = Query(7, ge=5, le=30, description="Number of days to forecast (must be between 5 and 30)"),
+    use_price_action: bool = Query(False, description="Enable price action feature engineering"),
     db: Session = Depends(get_db),  # noqa: ARG001 - kept for symmetry/extension
     current_user=Depends(get_current_user),
 ):
     """
     Generate a forecast for a given ticker using TimeGPT.
     Requires authentication.
+    
+    When use_price_action is True, calculates and returns technical indicators
+    including candlestick patterns, momentum, volatility, and support/resistance proxies.
     """
     available_tickers = get_available_tickers()
     if ticker not in available_tickers:
@@ -109,11 +121,37 @@ def forecast(
         )
 
     try:
-        history = load_history(ticker)
+        # Load full OHLCV data if price action is enabled
+        history = load_history(ticker, include_ohlcv=use_price_action)
     except (FileNotFoundError, ValueError) as exc:
         raise HTTPException(
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR, detail=str(exc)
         ) from exc
+
+    # Calculate price action features if enabled
+    price_action_summary = None
+    if use_price_action:
+        try:
+            from backend.utils.feature_engineer import FeatureEngineer
+            
+            engineer = FeatureEngineer()
+            history_with_features = engineer.calculate_all_features(history)
+            
+            # Get feature summary for display
+            price_action_summary = engineer.get_feature_summary(history_with_features, num_recent=10)
+            
+            # Use the enriched data for forecasting
+            history = history_with_features
+        except ImportError as exc:
+            raise HTTPException(
+                status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+                detail="TA-Lib not installed. Price action features require TA-Lib.",
+            ) from exc
+        except Exception as exc:
+            raise HTTPException(
+                status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+                detail=f"Feature engineering error: {exc}",
+            ) from exc
 
     # Prepare data for TimeGPT using cleaned data and Nixtla format
     df_nixtla = prepare_nixtla_format(
@@ -130,38 +168,56 @@ def forecast(
             detail="Data validation failed. Check data quality.",
         )
 
-    client = get_timegpt_client()
-
-    try:
-        fcst = client.forecast(df_nixtla, h=days, freq="D")
-    except Exception as exc:  # broad to surface API issues
-        raise HTTPException(
-            status_code=status.HTTP_502_BAD_GATEWAY,
-            detail=f"Forecast API error: {exc}",
-        ) from exc
-
+    # Prepare historical points (always available)
     historical_points: List[schemas.HistoricalPoint] = [
         schemas.HistoricalPoint(date=row.ds.to_pydatetime(), close=float(row.y))
         for row in df_nixtla.itertuples()
     ]
 
+    # Try to generate forecast, but don't fail if TimeGPT API is unavailable
     forecast_points: List[schemas.ForecastPoint] = []
-    if "TimeGPT" in fcst.columns:
-        for row in fcst.itertuples():
-            forecast_points.append(
-                schemas.ForecastPoint(
-                    date=row.ds.to_pydatetime(),
-                    forecast=float(row.TimeGPT),
+    forecast_error = None
+    
+    try:
+        client = get_timegpt_client()
+        
+        # If price action is enabled, pass additional features as exogenous variables
+        if use_price_action and len(history.columns) > 2:
+            # Get feature columns (exclude date and close which are in df_nixtla already)
+            feature_cols = [col for col in history.columns if col not in ['date', 'close']]
+            
+            # Add features to nixtla format dataframe
+            for col in feature_cols:
+                if col in history.columns:
+                    df_nixtla[col] = history[col].values
+            
+            fcst = client.forecast(df_nixtla, h=days, freq="D")
+        else:
+            fcst = client.forecast(df_nixtla, h=days, freq="D")
+        
+        # Parse forecast results
+        if "TimeGPT" in fcst.columns:
+            for row in fcst.itertuples():
+                forecast_points.append(
+                    schemas.ForecastPoint(
+                        date=row.ds.to_pydatetime(),
+                        forecast=float(row.TimeGPT),
+                    )
                 )
-            )
-    else:
-        raise HTTPException(
-            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
-            detail="Forecast response missing TimeGPT column.",
-        )
+        else:
+            forecast_error = "Forecast response missing TimeGPT column"
+            
+    except HTTPException:
+        # Re-raise HTTP exceptions (like missing API key config)
+        raise
+    except Exception as exc:
+        # Catch TimeGPT API errors but continue to return historical data
+        forecast_error = f"Forecast unavailable: {str(exc)}"
+        # Don't raise - allow the response to return with empty forecast
 
     return schemas.ForecastResponse(
         historical=historical_points,
         forecast=forecast_points,
+        price_action_features=price_action_summary,
+        forecast_error=forecast_error,
     )
-
