@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from 'react'
 import { LineChart } from 'lucide-react'
+import { GoogleLogin } from '@react-oauth/google'
 
 const API_BASE = import.meta.env.VITE_API_BASE_URL || 'http://127.0.0.1:8000'
 
@@ -25,6 +26,7 @@ export default function AuthPages({ onAuthenticated }) {
   const title = isSignup ? 'Hello New User!' : 'Welcome Back'
   const buttonText = isSignup ? 'SignUp' : 'Login'
   const toggleText = isSignup ? 'Login' : 'Create an account'
+  const googleButtonText = isSignup ? 'Sign up with Google' : 'Sign in with Google'
 
   const resetMessages = () => {
     setError('')
@@ -120,6 +122,34 @@ export default function AuthPages({ onAuthenticated }) {
     resetMessages()
   }
 
+  const handleGoogleSuccess = async (credentialResponse) => {
+    setLoading(true)
+    resetMessages()
+    try {
+      const res = await fetch(`${API_BASE}/auth/google`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ token: credentialResponse.credential }),
+      })
+      const data = await res.json()
+      if (!res.ok) {
+        throw new Error(data.detail || 'Google authentication failed')
+      }
+      setToken(data.access_token)
+      localStorage.setItem('token', data.access_token)
+      setMessage('Login successful with Google')
+      if (onAuthenticated) onAuthenticated(data.access_token)
+    } catch (err) {
+      setError(err.message)
+    } finally {
+      setLoading(false)
+    }
+  }
+
+  const handleGoogleError = () => {
+    setError('Google login failed. Please try again.')
+  }
+
   return (
     <div className="min-h-screen w-full bg-[#0b0b0d] flex items-center justify-center px-4">
       <div className="w-full max-w-xl bg-[#111115] border border-[#1c1c20] rounded-2xl px-10 py-12 shadow-2xl shadow-black/40 flex flex-col items-center">
@@ -195,6 +225,22 @@ export default function AuthPages({ onAuthenticated }) {
             {loading ? 'Please wait...' : buttonText}
           </button>
         </form>
+
+        <div className="mt-8 w-full">
+          <div className="flex flex-col items-center space-y-4">
+            <div className="relative w-full">
+              <div className="absolute inset-0 flex items-center">
+                <div className="w-full border-t border-[#1f1f24]"></div>
+              </div>
+            </div>
+            <GoogleLogin
+              onSuccess={handleGoogleSuccess}
+              onError={handleGoogleError}
+              theme="dark"
+              size="large"
+            />
+          </div>
+        </div>
 
         <button
           className="mt-6 text-[#21cfa4] text-sm font-medium"

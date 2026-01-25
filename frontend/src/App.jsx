@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { GoogleOAuthProvider } from '@react-oauth/google'
 import AuthPages from './pages/Auth'
 import ForecastPage from './pages/Forecast'
 import './App.css'
@@ -20,13 +21,15 @@ function App() {
   }
 
   return (
-    <div>
-      {token ? (
-        <ForecastPage token={token} onLogout={handleLogout} />
-      ) : (
-        <AuthPages onAuthenticated={handleAuthenticated} />
-      )}
-    </div>
+    <GoogleOAuthProvider clientId={import.meta.env.VITE_GOOGLE_CLIENT_ID}>
+      <div>
+        {token ? (
+          <ForecastPage token={token} onLogout={handleLogout} />
+        ) : (
+          <AuthPages onAuthenticated={handleAuthenticated} />
+        )}
+      </div>
+    </GoogleOAuthProvider>
   )
 }
 
