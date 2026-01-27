@@ -7,6 +7,7 @@ from pathlib import Path
 from typing import List
 
 import pandas as pd
+import requests
 from fastapi import APIRouter, Depends, HTTPException, Query, status
 from nixtla import NixtlaClient
 from sqlalchemy.orm import Session
@@ -221,3 +222,59 @@ def forecast(
         price_action_features=price_action_summary,
         forecast_error=forecast_error,
     )
+
+@router.get("/trending")
+def get_trending_stocks(
+    limit: int = Query(10, ge=1, le=50),
+    current_user = Depends(get_current_user),
+):
+    """
+    Get trending stocks from OnlineKhabar NEPSE API.
+    Returns top stocks from live market data.
+    """
+    try:
+        # Fetch from OnlineKhabar API
+        response = requests.get(
+            "https://www.onlinekhabar.com/smtm/home/trending",
+            timeout=10
+        )
+        response.raise_for_status()
+        
+        data = response.json()
+        trending_stocks = data.get('response', [])
+        
+        # Convert to our format and sort by percentage change
+        formatted_stocks = []
+        for stock in trending_stocks:
+            try:
+                formatted_stocks.append({
+                    'ticker': stock.get('ticker', ''),
+                    'ticker_name': stock.get('ticker_name', ''),
+                    'price': float(stock.get('latest_price', 0)),
+                    'change': float(stock.get('points_change', 0)),
+                    'change_percent': float(stock.get('percentage_change', 0)),
+                    'volume_ratio': float(stock.get('traded_of_mkt_cap', 0)),
+                })
+            except (ValueError, TypeError):
+                continue
+        
+        # Sort by absolute percentage change (volatility)
+        formatted_stocks.sort(key=lambda x: abs(x['change_percent']), reverse=True)
+        
+        # Return top N
+        return {
+            'trending': formatted_stocks[:limit],
+            'total': len(formatted_stocks),
+            'source': 'OnlineKhabar NEPSE',
+        }
+        
+    except requests.exceptions.RequestException as e:
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail=f"Failed to fetch trending data from API: {str(e)}"
+        )
+    except Exception as e:
+        raise HTTPException(
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            detail=f"Failed to process trending stocks: {str(e)}"
+        )

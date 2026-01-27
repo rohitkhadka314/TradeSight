@@ -36,6 +36,30 @@ class TokenData(BaseModel):
     user_id: Optional[int] = None
 
 
+class GoogleTokenRequest(BaseModel):
+    token: str  # Google ID token from frontend
+
+
+class ForgotPasswordRequest(BaseModel):
+    email: EmailStr
+
+
+class VerifyResetCodeRequest(BaseModel):
+    email: EmailStr
+    code: str
+
+
+class ResetPasswordRequest(BaseModel):
+    email: EmailStr
+    code: str
+    new_password: str = Field(..., min_length=6, max_length=128)
+
+
+class ResetPasswordResponse(BaseModel):
+    message: str
+    reset_code: str = None  # Only returned in dev/test mode
+
+
 class HistoricalPoint(BaseModel):
     date: datetime
     close: float

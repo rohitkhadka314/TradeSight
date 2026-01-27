@@ -16,4 +16,6 @@ class User(Base):
     email = Column(String(255), nullable=False, unique=True, index=True)
     hashed_password = Column(String(255), nullable=False)
     created_at = Column(DateTime, default=datetime.utcnow, nullable=False)
+    reset_code = Column(String(6), nullable=True)  # 6-digit reset code
+    reset_code_expiry = Column(DateTime, nullable=True)  # Expiry time for reset code
 

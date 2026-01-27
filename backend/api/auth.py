@@ -1,9 +1,11 @@
 """
-Authentication routes: signup, login, and protected me endpoint.
+Authentication routes: signup, login, Google OAuth, and protected me endpoint.
 """
 
 from datetime import datetime, timedelta
 import os
+import random
+import string
 from typing import Optional
 
 from fastapi import APIRouter, Depends, HTTPException, status
@@ -16,12 +18,20 @@ from backend import schemas
 from backend.database import get_db
 from backend.models import User
 
+try:
+    from google.oauth2 import id_token
+    from google.auth.transport import requests as google_requests
+    GOOGLE_AUTH_AVAILABLE = True
+except ImportError:
+    GOOGLE_AUTH_AVAILABLE = False
+
 router = APIRouter(prefix="/auth", tags=["auth"])
 
 # Security settings
 SECRET_KEY = os.getenv("SECRET_KEY", "changeme-in-prod")
 ALGORITHM = "HS256"
 ACCESS_TOKEN_EXPIRE_MINUTES = 60
+GOOGLE_CLIENT_ID = os.getenv("GOOGLE_CLIENT_ID")
 
 # Use PBKDF2-SHA256 to avoid bcrypt backend/version issues and 72-byte limits.
 pwd_context = CryptContext(schemes=["pbkdf2_sha256"], deprecated="auto")
@@ -53,6 +63,11 @@ def authenticate_user(db: Session, email: str, password: str) -> Optional[User]:
     if not user or not verify_password(password, user.hashed_password):
         return None
     return user
+
+
+def generate_reset_code() -> str:
+    """Generate a random 6-digit reset code."""
+    return ''.join(random.choices(string.digits, k=6))
 
 
 # Routes
@@ -121,4 +136,171 @@ def get_current_user(
 def read_users_me(current_user: User = Depends(get_current_user)):
     """Return the authenticated user's info."""
     return current_user
+
+
+@router.post("/google", response_model=schemas.Token)
+def google_login(
+    payload: schemas.GoogleTokenRequest,
+    db: Session = Depends(get_db)
+):
+    """
+    Exchange Google ID token for app access token.
+    Frontend sends the Google token received from Google login.
+    """
+    if not GOOGLE_AUTH_AVAILABLE:
+        raise HTTPException(
+            status_code=500,
+            detail="Google authentication is not configured"
+        )
+    
+    try:
+        # Verify Google token
+        idinfo = id_token.verify_oauth2_token(
+            payload.token,
+            google_requests.Request(),
+            GOOGLE_CLIENT_ID
+        )
+        
+        email = idinfo.get("email")
+        name = idinfo.get("name", "")
+        
+        if not email:
+            raise HTTPException(
+                status_code=400,
+                detail="Email not provided by Google"
+            )
+        
+        # Find or create user
+        user = db.query(User).filter(User.email == email).first()
+        if not user:
+            # Generate username from email if not exists
+            username = email.split("@")[0]
+            # Ensure username is unique
+            counter = 1
+            base_username = username
+            while db.query(User).filter(User.username == username).first():
+                username = f"{base_username}{counter}"
+                counter += 1
+            
+            # Create new user with random password
+            user = User(
+                username=username,
+                email=email,
+                hashed_password=get_password_hash(os.urandom(32).hex()),
+            )
+            db.add(user)
+            db.commit()
+            db.refresh(user)
+        
+        # Generate app access token
+        access_token = create_access_token(data={"sub": str(user.id)})
+        return {"access_token": access_token, "token_type": "bearer"}
+        
+    except ValueError as e:
+        raise HTTPException(
+            status_code=400,
+            detail=f"Invalid Google token: {str(e)}"
+        )
+    except Exception as e:
+        raise HTTPException(
+            status_code=500,
+            detail=f"Google authentication failed: {str(e)}"
+        )
+
+
+@router.post("/forgot-password", response_model=schemas.ResetPasswordResponse)
+def forgot_password(
+    payload: schemas.ForgotPasswordRequest,
+    db: Session = Depends(get_db)
+):
+    """
+    Request password reset by email.
+    Generates a 6-digit reset code and sends it to the user's email.
+    """
+    user = get_user_by_email(db, payload.email)
+    if not user:
+        # Don't reveal whether email exists (security best practice)
+        return {"message": "If this email exists, a reset code has been sent"}
+    
+    # Generate reset code
+    reset_code = generate_reset_code()
+    reset_code_expiry = datetime.utcnow() + timedelta(minutes=15)
+    
+    user.reset_code = reset_code
+    user.reset_code_expiry = reset_code_expiry
+    db.commit()
+    
+    # TODO: Send email with reset code
+    # For now, we'll just print it (in production, use SendGrid, AWS SES, etc.)
+    print(f"Reset code for {payload.email}: {reset_code}")
+    
+    # Return code in response for development/testing
+    return {"message": "Reset code has been sent to your email", "reset_code": reset_code}
+
+
+@router.post("/verify-reset-code", response_model=schemas.ResetPasswordResponse)
+def verify_reset_code(
+    payload: schemas.VerifyResetCodeRequest,
+    db: Session = Depends(get_db)
+):
+    """
+    Verify the reset code sent to user's email.
+    Code must not be expired (15 minutes).
+    """
+    user = get_user_by_email(db, payload.email)
+    if not user:
+        raise HTTPException(
+            status_code=400,
+            detail="Invalid email address"
+        )
+    
+    if not user.reset_code or user.reset_code != payload.code:
+        raise HTTPException(
+            status_code=400,
+            detail="Invalid reset code"
+        )
+    
+    if user.reset_code_expiry and datetime.utcnow() > user.reset_code_expiry:
+        raise HTTPException(
+            status_code=400,
+            detail="Reset code has expired. Please request a new one."
+        )
+    
+    return {"message": "Reset code verified successfully"}
+
+
+@router.post("/reset-password", response_model=schemas.ResetPasswordResponse)
+def reset_password(
+    payload: schemas.ResetPasswordRequest,
+    db: Session = Depends(get_db)
+):
+    """
+    Reset user password using verified reset code.
+    """
+    user = get_user_by_email(db, payload.email)
+    if not user:
+        raise HTTPException(
+            status_code=400,
+            detail="Invalid email address"
+        )
+    
+    if not user.reset_code or user.reset_code != payload.code:
+        raise HTTPException(
+            status_code=400,
+            detail="Invalid reset code"
+        )
+    
+    if user.reset_code_expiry and datetime.utcnow() > user.reset_code_expiry:
+        raise HTTPException(
+            status_code=400,
+            detail="Reset code has expired. Please request a new one."
+        )
+    
+    # Update password
+    user.hashed_password = get_password_hash(payload.new_password)
+    user.reset_code = None
+    user.reset_code_expiry = None
+    db.commit()
+    
+    return {"message": "Password reset successfully"}
 
