@@ -12,7 +12,7 @@ from fastapi import APIRouter, Depends, HTTPException, Query, status
 from nixtla import NixtlaClient
 from sqlalchemy.orm import Session
 from dotenv import load_dotenv
-from backend import schemas
+from backend import schemas, models
 from backend.api.auth import get_current_user
 from backend.database import get_db
 from backend.utils.data_cleaner import clean_financial_data, prepare_nixtla_format, validate_cleaned_data, standardize_column_names
@@ -278,3 +278,295 @@ def get_trending_stocks(
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
             detail=f"Failed to process trending stocks: {str(e)}"
         )
+
+@router.get("/risk", response_model=schemas.RiskAnalysisResponse)
+def get_risk_analysis(
+    ticker: str = Query("NEPSE", description="Stock ticker symbol"),
+    current_user = Depends(get_current_user),
+):
+    """
+    Get comprehensive risk analysis for a given ticker.
+    Calculates volatility metrics, risk category, max drawdown, and Sharpe ratio.
+    """
+    available_tickers = get_available_tickers()
+    if ticker not in available_tickers:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail=f"Invalid ticker '{ticker}'. Available tickers: {', '.join(available_tickers)}",
+        )
+    
+    try:
+        # Load full OHLCV data for comprehensive risk analysis
+        history = load_history(ticker, include_ohlcv=True)
+        
+        # Calculate technical features (needed for ATR)
+        from backend.utils.feature_engineer import FeatureEngineer
+        engineer = FeatureEngineer()
+        history_with_features = engineer.calculate_all_features(history)
+        
+        # Calculate risk metrics
+        risk_metrics = engineer.calculate_risk_metrics(history_with_features)
+        
+        if 'error' in risk_metrics:
+            raise HTTPException(
+                status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+                detail=risk_metrics['error']
+            )
+        
+        # Add ticker to response
+        risk_metrics['ticker'] = ticker
+        
+        return schemas.RiskAnalysisResponse(**risk_metrics)
+        
+    except ImportError as exc:
+        raise HTTPException(
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            detail="TA-Lib not installed. Risk analysis requires TA-Lib.",
+        ) from exc
+    except (FileNotFoundError, ValueError) as exc:
+        raise HTTPException(
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            detail=str(exc)
+        ) from exc
+    except Exception as exc:
+        raise HTTPException(
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            detail=f"Risk analysis failed: {str(exc)}"
+        ) from exc
+
+@router.post("/backtest", response_model=schemas.BacktestResponse)
+def run_backtest(
+    request: schemas.BacktestRequest,
+    current_user = Depends(get_current_user),
+):
+    """
+    Run backtest with user-defined technical indicator parameters.
+    Supports SMA, EMA, RSI, MACD, and Bollinger Bands strategies.
+    """
+    ticker = request.ticker
+    available_tickers = get_available_tickers()
+    
+    if ticker not in available_tickers:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail=f"Invalid ticker '{ticker}'. Available tickers: {', '.join(available_tickers)}",
+        )
+    
+    try:
+        # Load full OHLCV data for backtesting
+        history = load_history(ticker, include_ohlcv=True)
+        
+        # Prepare strategy parameters
+        strategy_params = {
+            'initial_capital': request.initial_capital,
+            'sma_short': request.sma_short,
+            'sma_long': request.sma_long,
+            'ema_period': request.ema_period,
+            'rsi_period': request.rsi_period,
+            'rsi_oversold': request.rsi_oversold,
+            'rsi_overbought': request.rsi_overbought,
+            'use_sma': request.use_sma,
+            'use_rsi': request.use_rsi,
+            'use_macd': request.use_macd,
+            'use_bb': request.use_bb,
+        }
+        
+        # Run backtest
+        from backend.utils.backtester import Backtester
+        backtester = Backtester()
+        results = backtester.run_backtest(history, strategy_params)
+        
+        if 'error' in results:
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail=results['error']
+            )
+        
+        # Add ticker and strategy params to response
+        results['ticker'] = ticker
+        results['strategy_params'] = strategy_params
+        
+        return schemas.BacktestResponse(**results)
+        
+    except ImportError as exc:
+        raise HTTPException(
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            detail="TA-Lib not installed. Backtesting requires TA-Lib.",
+        ) from exc
+    except (FileNotFoundError, ValueError) as exc:
+        raise HTTPException(
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            detail=str(exc)
+        ) from exc
+    except Exception as exc:
+        raise HTTPException(
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            detail=f"Backtesting failed: {str(exc)}"
+        ) from exc
+
+
+@router.post("/quantile", response_model=schemas.QuantileForecastResponse)
+async def quantile_forecast(
+    request: schemas.QuantileForecastRequest,
+    current_user: models.User = Depends(get_current_user)
+):
+    """
+    Generate quantile regression forecast with prediction intervals.
+    Returns median forecast with 50%, 80%, and 90% confidence bands.
+    """
+    try:
+        ticker = request.ticker
+        h = request.h
+        levels = request.levels
+        
+        # Load and prepare data
+        df = load_history(ticker)
+        if df is None or len(df) < 30:
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail=f"Insufficient data for {ticker}"
+            )
+        
+        # Prepare data for TimeGPT
+        df_nixtla = pd.DataFrame({
+            'unique_id': ticker,
+            'ds': pd.to_datetime(df['date']),
+            'y': df['close']
+        })
+        
+        # Fill gaps
+        min_date = df_nixtla['ds'].min()
+        max_date = df_nixtla['ds'].max()
+        date_range = pd.date_range(start=min_date, end=max_date, freq='D')
+        
+        df_filled = df_nixtla.set_index('ds').reindex(date_range).reset_index()
+        df_filled.columns = ['ds', 'unique_id', 'y']
+        df_filled['unique_id'] = ticker
+        df_filled['y'] = df_filled['y'].ffill()
+        
+        # Generate forecast with prediction intervals
+        from nixtla import NixtlaClient
+        nixtla_client = NixtlaClient(api_key=os.getenv("NIXTLA_API"))
+        
+        fcst = nixtla_client.forecast(
+            df_filled,
+            h=h,
+            level=levels,
+            freq='D'
+        )
+        
+        # Format response
+        forecast_points = []
+        for _, row in fcst.iterrows():
+            point = {
+                'ds': row['ds'].strftime('%Y-%m-%d'),
+                'median': float(row['TimeGPT'])
+            }
+            
+            # Add confidence intervals if they exist
+            if 50 in levels:
+                point['lo_50'] = float(row.get('TimeGPT-lo-50', row['TimeGPT']))
+                point['hi_50'] = float(row.get('TimeGPT-hi-50', row['TimeGPT']))
+            if 80 in levels:
+                point['lo_80'] = float(row.get('TimeGPT-lo-80', row['TimeGPT']))
+                point['hi_80'] = float(row.get('TimeGPT-hi-80', row['TimeGPT']))
+            if 90 in levels:
+                point['lo_90'] = float(row.get('TimeGPT-lo-90', row['TimeGPT']))
+                point['hi_90'] = float(row.get('TimeGPT-hi-90', row['TimeGPT']))
+            
+            forecast_points.append(schemas.QuantileForecastPoint(**point))
+        
+        return schemas.QuantileForecastResponse(
+            ticker=ticker,
+            forecast=forecast_points,
+            levels=levels
+        )
+        
+    except Exception as exc:
+        raise HTTPException(
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            detail=str(exc)
+        ) from exc
+
+@router.post("/quantile", response_model=schemas.QuantileForecastResponse)
+async def quantile_forecast(
+    request: schemas.QuantileForecastRequest,
+    current_user: models.User = Depends(get_current_user)
+):
+    """
+    Generate quantile regression forecast with prediction intervals.
+    Returns median forecast with 50%, 80%, and 90% confidence bands.
+    """
+    try:
+        ticker = request.ticker
+        h = request.h
+        levels = request.levels
+        
+        # Load and prepare data
+        df = load_history(ticker)
+        if df is None or len(df) < 30:
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail=f"Insufficient data for {ticker}"
+            )
+        
+        # Prepare data for TimeGPT
+        df_nixtla = pd.DataFrame({
+            'unique_id': ticker,
+            'ds': pd.to_datetime(df['date']),
+            'y': df['close']
+        })
+        
+        # Fill gaps
+        min_date = df_nixtla['ds'].min()
+        max_date = df_nixtla['ds'].max()
+        date_range = pd.date_range(start=min_date, end=max_date, freq='D')
+        
+        df_filled = df_nixtla.set_index('ds').reindex(date_range).reset_index()
+        df_filled.columns = ['ds', 'unique_id', 'y']
+        df_filled['unique_id'] = ticker
+        df_filled['y'] = df_filled['y'].ffill()
+        
+        # Generate forecast with prediction intervals
+        from nixtla import NixtlaClient
+        nixtla_client = NixtlaClient(api_key=os.getenv("NIXTLA_API"))
+        
+        fcst = nixtla_client.forecast(
+            df_filled,
+            h=h,
+            level=levels,
+            freq='D'
+        )
+        
+        # Format response
+        forecast_points = []
+        for _, row in fcst.iterrows():
+            point = {
+                'ds': row['ds'].strftime('%Y-%m-%d'),
+                'median': float(row['TimeGPT'])
+            }
+            
+            # Add confidence intervals if they exist
+            if 50 in levels:
+                point['lo_50'] = float(row.get('TimeGPT-lo-50', row['TimeGPT']))
+                point['hi_50'] = float(row.get('TimeGPT-hi-50', row['TimeGPT']))
+            if 80 in levels:
+                point['lo_80'] = float(row.get('TimeGPT-lo-80', row['TimeGPT']))
+                point['hi_80'] = float(row.get('TimeGPT-hi-80', row['TimeGPT']))
+            if 90 in levels:
+                point['lo_90'] = float(row.get('TimeGPT-lo-90', row['TimeGPT']))
+                point['hi_90'] = float(row.get('TimeGPT-hi-90', row['TimeGPT']))
+            
+            forecast_points.append(schemas.QuantileForecastPoint(**point))
+        
+        return schemas.QuantileForecastResponse(
+            ticker=ticker,
+            forecast=forecast_points,
+            levels=levels
+        )
+        
+    except Exception as exc:
+        raise HTTPException(
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            detail=str(exc)
+        ) from exc

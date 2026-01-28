@@ -4,6 +4,11 @@ import { GoogleOAuthProvider } from '@react-oauth/google'
 import AuthPages from './pages/Auth'
 import ForecastPage from './pages/Forecast'
 import Landing from './pages/Landing'
+import RiskAnalysis from './pages/RiskAnalysis'
+import Articles from './pages/Articles'
+import Backtesting from './pages/Backtesting'
+import Trending from './pages/Trending'
+import QuantileForecast from './pages/QuantileForecast'
 import './App.css'
 
 function App() {
@@ -33,6 +38,56 @@ function App() {
             element={
               token ? (
                 <ForecastPage token={token} onLogout={handleLogout} />
+              ) : (
+                <Navigate to="/auth" />
+              )
+            }
+          />
+          <Route
+            path="/risk"
+            element={
+              token ? (
+                <RiskAnalysis token={token} />
+              ) : (
+                <Navigate to="/auth" />
+              )
+            }
+          />
+          <Route
+            path="/articles"
+            element={
+              token ? (
+                <Articles />
+              ) : (
+                <Navigate to="/auth" />
+              )
+            }
+          />
+          <Route
+            path="/backtest"
+            element={
+              token ? (
+                <Backtesting token={token} />
+              ) : (
+                <Navigate to="/auth" />
+              )
+            }
+          />
+          <Route
+            path="/trending"
+            element={
+              token ? (
+                <Trending token={token} />
+              ) : (
+                <Navigate to="/auth" />
+              )
+            }
+          />
+          <Route
+            path="/quantile"
+            element={
+              token ? (
+                <QuantileForecast token={token} />
               ) : (
                 <Navigate to="/auth" />
               )

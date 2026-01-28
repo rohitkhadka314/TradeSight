@@ -77,4 +77,68 @@ class ForecastResponse(BaseModel):
     forecast_error: Optional[str] = None  # Error message if forecast failed but historical data available
 
 
+class RiskAnalysisResponse(BaseModel):
+    ticker: str
+    volatility_score: float
+    risk_category: str  # Low, Medium, High
+    risk_score: int  # 1, 2, 3
+    max_drawdown: float
+    sharpe_ratio: float
+    atr_percent: Optional[float] = None
+    volatility_trend: str  # Increasing, Decreasing
+    recent_volatility: float
+    mean_daily_return: float
+
+
+class BacktestRequest(BaseModel):
+    ticker: str
+    initial_capital: float = Field(10000, ge=100, le=10000000, description="Initial capital for backtesting")
+    sma_short: int = Field(20, ge=5, le=100, description="Short SMA period")
+    sma_long: int = Field(50, ge=20, le=200, description="Long SMA period")
+    ema_period: int = Field(12, ge=5, le=50, description="EMA period")
+    rsi_period: int = Field(14, ge=5, le=30, description="RSI period")
+    rsi_oversold: int = Field(30, ge=10, le=40, description="RSI oversold threshold")
+    rsi_overbought: int = Field(70, ge=60, le=90, description="RSI overbought threshold")
+    use_sma: bool = Field(True, description="Use SMA crossover strategy")
+    use_rsi: bool = Field(True, description="Use RSI strategy")
+    use_macd: bool = Field(False, description="Use MACD strategy")
+    use_bb: bool = Field(False, description="Use Bollinger Bands strategy")
+
+
+class BacktestResponse(BaseModel):
+    ticker: str
+    total_return: float
+    win_rate: float
+    num_trades: int
+    max_drawdown: float
+    avg_profit_per_trade: float
+    profitable_trades: int
+    losing_trades: int
+    equity_curve: list[float]
+    final_equity: float
+    initial_capital: float
+    strategy_params: dict
+
+
+class QuantileForecastRequest(BaseModel):
+    ticker: str
+    h: int = Field(7, ge=1, le=30, description="Forecast horizon in days")
+    levels: list[int] = Field([50, 80, 90], description="Confidence levels for prediction intervals")
+
+
+class QuantileForecastPoint(BaseModel):
+    ds: str
+    median: float
+    lo_50: float | None = None
+    hi_50: float | None = None
+    lo_80: float | None = None
+    hi_80: float | None = None
+    lo_90: float | None = None
+    hi_90: float | None = None
+
+
+class QuantileForecastResponse(BaseModel):
+    ticker: str
+    forecast: list[QuantileForecastPoint]
+    levels: list[int]
 

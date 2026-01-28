@@ -257,3 +257,84 @@ class FeatureEngineer:
         }
         
         return summary
+    
+    def calculate_risk_metrics(self, df: pd.DataFrame) -> dict:
+        """
+        Calculate comprehensive risk metrics for a stock.
+        
+        Args:
+            df: DataFrame with OHLCV data and calculated features
+            
+        Returns:
+            Dictionary with risk metrics including:
+            - volatility_score: Annualized volatility percentage
+            - risk_category: Low/Medium/High classification
+            - max_drawdown: Maximum peak-to-trough decline
+            - sharpe_ratio: Risk-adjusted return proxy
+            - atr_percent: Average True Range as percentage of price
+            - volatility_trend: Recent volatility compared to historical average
+        """
+        if 'close' not in df.columns or len(df) < 30:
+            return {
+                'error': 'Insufficient data for risk analysis',
+                'risk_category': 'Unknown'
+            }
+        
+        # Calculate daily returns
+        df = df.copy()
+        df['returns'] = df['close'].pct_change()
+        
+        # 1. Volatility Score (annualized standard deviation)
+        daily_volatility = df['returns'].std()
+        annualized_volatility = daily_volatility * np.sqrt(252) * 100  # 252 trading days
+        
+        # 2. Max Drawdown
+        cumulative_returns = (1 + df['returns']).cumprod()
+        running_max = cumulative_returns.expanding().max()
+        drawdown = (cumulative_returns - running_max) / running_max
+        max_drawdown = drawdown.min() * 100  # Convert to percentage
+        
+        # 3. Sharpe Ratio Proxy (assuming risk-free rate = 0 for simplicity)
+        mean_return = df['returns'].mean()
+        sharpe_ratio = (mean_return / daily_volatility) * np.sqrt(252) if daily_volatility > 0 else 0
+        
+        # 4. ATR Percentage (if available)
+        atr_percent = None
+        if 'ATR_pct' in df.columns:
+            atr_percent = df['ATR_pct'].iloc[-1]
+        
+        # 5. Volatility Trend (recent 30 days vs overall)
+        recent_volatility = df['returns'].tail(30).std() * np.sqrt(252) * 100
+        volatility_trend = 'Increasing' if recent_volatility > annualized_volatility else 'Decreasing'
+        
+        # 6. Risk Category Classification
+        # Low: volatility < 20%, Medium: 20-40%, High: > 40%
+        if annualized_volatility < 20:
+            risk_category = 'Low'
+            risk_score = 1
+        elif annualized_volatility < 40:
+            risk_category = 'Medium'
+            risk_score = 2
+        else:
+            risk_category = 'High'
+            risk_score = 3
+        
+        # Additional risk factors
+        if max_drawdown < -30:  # Large drawdown increases risk
+            risk_score = min(risk_score + 1, 3)
+            if risk_category == 'Low':
+                risk_category = 'Medium'
+            elif risk_category == 'Medium':
+                risk_category = 'High'
+        
+        return {
+            'volatility_score': round(annualized_volatility, 2),
+            'risk_category': risk_category,
+            'risk_score': risk_score,
+            'max_drawdown': round(max_drawdown, 2),
+            'sharpe_ratio': round(sharpe_ratio, 2),
+            'atr_percent': round(atr_percent, 2) if atr_percent is not None else None,
+            'volatility_trend': volatility_trend,
+            'recent_volatility': round(recent_volatility, 2),
+            'mean_daily_return': round(mean_return * 100, 4)  # As percentage
+        }

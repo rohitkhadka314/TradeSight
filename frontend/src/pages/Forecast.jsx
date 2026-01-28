@@ -1,5 +1,6 @@
 import React, { useEffect, useMemo, useState } from 'react'
 import { LineChart, BarChart3, Target, Activity, AlertCircle, Book, TrendingUp } from 'lucide-react'
+import { useNavigate } from 'react-router-dom'
 
 const API_BASE = import.meta.env.VITE_API_BASE_URL || 'http://127.0.0.1:8000'
 
@@ -33,6 +34,7 @@ const LineSeries = ({ data, color = '#21cfa4', strokeWidth = 2, height = 180, pa
 }
 
 export default function ForecastPage({ token, onLogout }) {
+  const navigate = useNavigate()
   const [ticker, setTicker] = useState('NEPSE')
   const [tickers, setTickers] = useState([])
   const [days, setDays] = useState(7)
@@ -263,36 +265,42 @@ export default function ForecastPage({ token, onLogout }) {
           </div>
         </div>
 
-        {/* Comparison and Backtest Buttons - Top */}
+        {/* Navigation Buttons */}
         <div className="max-w-7xl mx-auto px-6 pb-4 flex space-x-3">
           <button
-            onClick={() => setShowComparison(!showComparison)}
+            onClick={() => navigate('/risk')}
             className="flex items-center space-x-2 bg-[#0f0f12] border border-[#1f1f24] hover:border-[#1cd4a8]/50 px-4 py-2.5 rounded-lg transition-all text-gray-300 hover:text-[#1cd4a8] text-sm font-medium flex-1"
           >
-            <BarChart3 className="w-4 h-4" />
-            <span>Compare Stocks</span>
+            <Activity className="w-4 h-4" />
+            <span>Risk Analysis</span>
           </button>
           <button
-            onClick={() => setShowBacktest(!showBacktest)}
+            onClick={() => navigate('/backtest')}
             className="flex items-center space-x-2 bg-[#0f0f12] border border-[#1f1f24] hover:border-[#1cd4a8]/50 px-4 py-2.5 rounded-lg transition-all text-gray-300 hover:text-[#1cd4a8] text-sm font-medium flex-1"
           >
             <Target className="w-4 h-4" />
-            <span>Run Backtest</span>
+            <span>Backtesting</span>
           </button>
           <button
-            onClick={() => setShowArticles(!showArticles)}
+            onClick={() => navigate('/articles')}
             className="flex items-center space-x-2 bg-[#0f0f12] border border-[#1f1f24] hover:border-[#1cd4a8]/50 px-4 py-2.5 rounded-lg transition-all text-gray-300 hover:text-[#1cd4a8] text-sm font-medium flex-1"
           >
             <Book className="w-4 h-4" />
             <span>Articles</span>
           </button>
           <button
-            onClick={handleFetchTrending}
-            disabled={trendingLoading}
-            className="flex items-center space-x-2 bg-[#0f0f12] border border-[#1f1f24] hover:border-[#1cd4a8]/50 px-4 py-2.5 rounded-lg transition-all text-gray-300 hover:text-[#1cd4a8] text-sm font-medium flex-1 disabled:opacity-50"
+            onClick={() => navigate('/trending')}
+            className="flex items-center space-x-2 bg-[#0f0f12] border border-[#1f1f24] hover:border-[#1cd4a8]/50 px-4 py-2.5 rounded-lg transition-all text-gray-300 hover:text-[#1cd4a8] text-sm font-medium flex-1"
           >
             <TrendingUp className="w-4 h-4" />
-            <span>{trendingLoading ? 'Loading...' : 'Trending'}</span>
+            <span>Trending</span>
+          </button>
+          <button
+            onClick={() => navigate('/quantile')}
+            className="flex items-center space-x-2 bg-[#0f0f12] border border-[#1f1f24] hover:border-[#1cd4a8]/50 px-4 py-2.5 rounded-lg transition-all text-gray-300 hover:text-[#1cd4a8] text-sm font-medium flex-1"
+          >
+            <TrendingUp className="w-4 h-4" />
+            <span>Quantile Forecast</span>
           </button>
         </div>
       </div>
@@ -386,11 +394,10 @@ export default function ForecastPage({ token, onLogout }) {
                         <p className="text-xs text-gray-400 line-clamp-1">{stock.ticker_name || `Stock ${idx + 1}`}</p>
                       </div>
                       <div
-                        className={`px-2 py-1 rounded text-xs font-semibold whitespace-nowrap ml-2 ${
-                          stock.change_percent >= 0
-                            ? 'bg-green-500/20 text-green-400'
-                            : 'bg-red-500/20 text-red-400'
-                        }`}
+                        className={`px-2 py-1 rounded text-xs font-semibold whitespace-nowrap ml-2 ${stock.change_percent >= 0
+                          ? 'bg-green-500/20 text-green-400'
+                          : 'bg-red-500/20 text-red-400'
+                          }`}
                       >
                         {stock.change_percent >= 0 ? '+' : ''}
                         {stock.change_percent}%
@@ -445,11 +452,10 @@ export default function ForecastPage({ token, onLogout }) {
                   <button
                     key={t}
                     onClick={() => handleAddComparison(t)}
-                    className={`p-3 rounded-lg text-sm font-medium transition-all border ${
-                      comparisonTickers.includes(t)
-                        ? 'bg-[#1cd4a8] border-[#1cd4a8] text-black'
-                        : 'bg-[#0f0f12] border-[#1f1f24] text-gray-300 hover:border-[#1cd4a8]/50'
-                    }`}
+                    className={`p-3 rounded-lg text-sm font-medium transition-all border ${comparisonTickers.includes(t)
+                      ? 'bg-[#1cd4a8] border-[#1cd4a8] text-black'
+                      : 'bg-[#0f0f12] border-[#1f1f24] text-gray-300 hover:border-[#1cd4a8]/50'
+                      }`}
                   >
                     {t}
                   </button>
@@ -519,9 +525,8 @@ export default function ForecastPage({ token, onLogout }) {
                 <div className="bg-[#0a0a0f] border border-[#1f1f24] rounded-lg p-4 text-center">
                   <p className="text-xs text-gray-400 mb-1">P/L Return</p>
                   <p
-                    className={`text-2xl font-bold ${
-                      backtestResults.profitLoss >= 0 ? 'text-green-400' : 'text-red-400'
-                    }`}
+                    className={`text-2xl font-bold ${backtestResults.profitLoss >= 0 ? 'text-green-400' : 'text-red-400'
+                      }`}
                   >
                     {backtestResults.profitLoss >= 0 ? '+' : ''}
                     {backtestResults.profitLoss}%
@@ -630,9 +635,8 @@ export default function ForecastPage({ token, onLogout }) {
                   <div className="bg-[#0a0a0f] border border-[#1f1f24] rounded-lg p-4">
                     <p className="text-xs text-gray-400 mb-1">Doji Pattern</p>
                     <p
-                      className={`text-lg font-bold ${
-                        priceActionFeatures.latest.CDLDOJI > 0 ? 'text-green-400' : 'text-red-400'
-                      }`}
+                      className={`text-lg font-bold ${priceActionFeatures.latest.CDLDOJI > 0 ? 'text-green-400' : 'text-red-400'
+                        }`}
                     >
                       {priceActionFeatures.latest.CDLDOJI > 0 ? 'Bullish' : 'Bearish'}
                     </p>
@@ -657,9 +661,8 @@ export default function ForecastPage({ token, onLogout }) {
                   <div className="bg-[#0a0a0f] border border-[#1f1f24] rounded-lg p-4">
                     <p className="text-xs text-gray-400 mb-1">Engulfing</p>
                     <p
-                      className={`text-lg font-bold ${
-                        priceActionFeatures.latest.CDLENGULFING > 0 ? 'text-green-400' : 'text-red-400'
-                      }`}
+                      className={`text-lg font-bold ${priceActionFeatures.latest.CDLENGULFING > 0 ? 'text-green-400' : 'text-red-400'
+                        }`}
                     >
                       {priceActionFeatures.latest.CDLENGULFING > 0 ? 'Bullish' : 'Bearish'}
                     </p>
@@ -671,13 +674,12 @@ export default function ForecastPage({ token, onLogout }) {
                 <div className="bg-[#0a0a0f] border border-[#1f1f24] rounded-lg p-4">
                   <p className="text-xs text-gray-400 mb-1">RSI (14)</p>
                   <p
-                    className={`text-lg font-bold ${
-                      priceActionFeatures.latest.RSI > 70
-                        ? 'text-red-400'
-                        : priceActionFeatures.latest.RSI < 30
+                    className={`text-lg font-bold ${priceActionFeatures.latest.RSI > 70
+                      ? 'text-red-400'
+                      : priceActionFeatures.latest.RSI < 30
                         ? 'text-green-400'
                         : 'text-yellow-400'
-                    }`}
+                      }`}
                   >
                     {priceActionFeatures.latest.RSI.toFixed(2)}
                   </p>
@@ -685,8 +687,8 @@ export default function ForecastPage({ token, onLogout }) {
                     {priceActionFeatures.latest.RSI > 70
                       ? 'Overbought'
                       : priceActionFeatures.latest.RSI < 30
-                      ? 'Oversold'
-                      : 'Neutral'}
+                        ? 'Oversold'
+                        : 'Neutral'}
                   </p>
                 </div>
               )}
@@ -694,9 +696,8 @@ export default function ForecastPage({ token, onLogout }) {
                 <div className="bg-[#0a0a0f] border border-[#1f1f24] rounded-lg p-4">
                   <p className="text-xs text-gray-400 mb-1">MACD Histogram</p>
                   <p
-                    className={`text-lg font-bold ${
-                      priceActionFeatures.latest.MACD_hist > 0 ? 'text-green-400' : 'text-red-400'
-                    }`}
+                    className={`text-lg font-bold ${priceActionFeatures.latest.MACD_hist > 0 ? 'text-green-400' : 'text-red-400'
+                      }`}
                   >
                     {priceActionFeatures.latest.MACD_hist.toFixed(2)}
                   </p>
@@ -720,13 +721,12 @@ export default function ForecastPage({ token, onLogout }) {
                 <div className="bg-[#0a0a0f] border border-[#1f1f24] rounded-lg p-4">
                   <p className="text-xs text-gray-400 mb-1">Bollinger %B</p>
                   <p
-                    className={`text-lg font-bold ${
-                      priceActionFeatures.latest.BB_pctB > 1
-                        ? 'text-red-400'
-                        : priceActionFeatures.latest.BB_pctB < 0
+                    className={`text-lg font-bold ${priceActionFeatures.latest.BB_pctB > 1
+                      ? 'text-red-400'
+                      : priceActionFeatures.latest.BB_pctB < 0
                         ? 'text-green-400'
                         : 'text-yellow-400'
-                    }`}
+                      }`}
                   >
                     {priceActionFeatures.latest.BB_pctB.toFixed(2)}
                   </p>
@@ -734,8 +734,8 @@ export default function ForecastPage({ token, onLogout }) {
                     {priceActionFeatures.latest.BB_pctB > 1
                       ? 'Above Upper Band'
                       : priceActionFeatures.latest.BB_pctB < 0
-                      ? 'Below Lower Band'
-                      : 'Within Bands'}
+                        ? 'Below Lower Band'
+                        : 'Within Bands'}
                   </p>
                 </div>
               )}
@@ -745,9 +745,8 @@ export default function ForecastPage({ token, onLogout }) {
                 <div className="bg-[#0a0a0f] border border-[#1f1f24] rounded-lg p-4">
                   <p className="text-xs text-gray-400 mb-1">Distance from SMA(20)</p>
                   <p
-                    className={`text-lg font-bold ${
-                      priceActionFeatures.latest.dist_SMA_20 > 0 ? 'text-green-400' : 'text-red-400'
-                    }`}
+                    className={`text-lg font-bold ${priceActionFeatures.latest.dist_SMA_20 > 0 ? 'text-green-400' : 'text-red-400'
+                      }`}
                   >
                     {priceActionFeatures.latest.dist_SMA_20 > 0 ? '+' : ''}
                     {priceActionFeatures.latest.dist_SMA_20.toFixed(2)}%
@@ -758,9 +757,8 @@ export default function ForecastPage({ token, onLogout }) {
                 <div className="bg-[#0a0a0f] border border-[#1f1f24] rounded-lg p-4">
                   <p className="text-xs text-gray-400 mb-1">Distance from SMA(50)</p>
                   <p
-                    className={`text-lg font-bold ${
-                      priceActionFeatures.latest.dist_SMA_50 > 0 ? 'text-green-400' : 'text-red-400'
-                    }`}
+                    className={`text-lg font-bold ${priceActionFeatures.latest.dist_SMA_50 > 0 ? 'text-green-400' : 'text-red-400'
+                      }`}
                   >
                     {priceActionFeatures.latest.dist_SMA_50 > 0 ? '+' : ''}
                     {priceActionFeatures.latest.dist_SMA_50.toFixed(2)}%
@@ -771,9 +769,8 @@ export default function ForecastPage({ token, onLogout }) {
                 <div className="bg-[#0a0a0f] border border-[#1f1f24] rounded-lg p-4">
                   <p className="text-xs text-gray-400 mb-1">Relative Volume</p>
                   <p
-                    className={`text-lg font-bold ${
-                      priceActionFeatures.latest.relative_volume > 1.5 ? 'text-yellow-400' : 'text-gray-400'
-                    }`}
+                    className={`text-lg font-bold ${priceActionFeatures.latest.relative_volume > 1.5 ? 'text-yellow-400' : 'text-gray-400'
+                      }`}
                   >
                     {priceActionFeatures.latest.relative_volume.toFixed(2)}x
                   </p>
