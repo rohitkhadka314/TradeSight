@@ -4,28 +4,47 @@ import { TrendingUp, Activity, ArrowLeft } from 'lucide-react'
 
 const API_BASE = import.meta.env.VITE_API_BASE_URL || 'http://127.0.0.1:8000'
 
+const getTodayDate = () => {
+    const now = new Date()
+    const offset = now.getTimezoneOffset()
+    const localDate = new Date(now.getTime() - offset * 60 * 1000)
+    return localDate.toISOString().split('T')[0]
+}
+
 export default function Trending({ token }) {
     const navigate = useNavigate()
     const [loading, setLoading] = useState(false)
     const [error, setError] = useState('')
     const [trendingStocks, setTrendingStocks] = useState([])
+    const [selectedDate, setSelectedDate] = useState(getTodayDate())
+
+    console.log("Trending Component Rendered")
+    console.log("Token:", token)
+    console.log("Selected Date:", selectedDate)
 
     useEffect(() => {
-        fetchTrending()
-    }, [token])
+        console.log("Fetching trending for date:", selectedDate)
+        fetchTrending(selectedDate)
+    }, [token, selectedDate])
 
-    const fetchTrending = async () => {
+    const fetchTrending = async (date) => {
         setLoading(true)
         setError('')
         try {
-            const res = await fetch(`${API_BASE}/forecast/trending?limit=20`, {
-                headers: { Authorization: `Bearer ${token}` },
+            const res = await fetch(`${API_BASE}/forecast/trending?limit=20&date=${date}`, {
+                headers: {
+                    Authorization: `Bearer ${token}`,
+                },
             })
             const data = await res.json()
             if (res.ok) {
                 setTrendingStocks(data.trending || [])
             } else {
-                setError(data.detail || 'Failed to fetch trending stocks')
+                const errorMessage =
+                    typeof data.detail === 'string'
+                        ? data.detail
+                        : JSON.stringify(data.detail) || 'Failed to fetch trending stocks'
+                setError(errorMessage)
             }
         } catch (err) {
             setError(`Error: ${err.message}`)
@@ -35,89 +54,85 @@ export default function Trending({ token }) {
     }
 
     return (
-        <div className="min-h-screen bg-gradient-to-br from-[#0a0a0f] via-[#0f0f15] to-[#0a0a0f] text-white">
+        <div className="min-h-screen bg-[#0a0a0e] text-white p-6">
             {/* Header */}
-            <div className="border-b border-[#1f1f24] bg-[#0a0a0f]/80 backdrop-blur-sm sticky top-0 z-50">
-                <div className="max-w-7xl mx-auto px-6 py-4">
-                    <div className="flex items-center space-x-3">
-                        <button
-                            onClick={() => navigate('/forecast')}
-                            className="p-2 hover:bg-[#1f1f24] rounded-lg transition-all"
-                        >
-                            <ArrowLeft className="w-5 h-5" />
-                        </button>
-                        <div className="w-10 h-10 bg-gradient-to-br from-[#1cd4a8] to-[#15a67e] rounded-lg flex items-center justify-center shadow-lg shadow-[#1cd4a8]/20">
-                            <TrendingUp className="w-6 h-6 text-white" />
-                        </div>
-                        <div>
-                            <h1 className="text-2xl font-bold bg-gradient-to-r from-[#1cd4a8] to-[#15e6b1] bg-clip-text text-transparent">
-                                Trending Stocks
-                            </h1>
-                            <p className="text-xs text-gray-400">Top performing stocks on NEPSE</p>
-                        </div>
-                    </div>
+            <div className="flex items-center justify-between mb-8">
+                <button
+                    onClick={() => navigate('/forecast')}
+                    className="p-2 hover:bg-[#1f1f24] rounded-lg transition-all"
+                >
+                    <ArrowLeft size={20} />
+                </button>
+                <div className="flex-1 ml-4">
+                    <h1 className="text-3xl font-bold flex items-center gap-2">
+                        <TrendingUp size={32} className="text-green-400" />
+                        Trending Stocks
+                    </h1>
+                    <p className="text-gray-400 text-sm mt-1">Top performing stocks on NEPSE</p>
                 </div>
             </div>
 
+            {/* Date Picker */}
+            <div className="mb-6">
+                <label className="block text-sm font-medium mb-2">Date:</label>
+                <input
+                    type="date"
+                    value={selectedDate}
+                    onChange={(e) => setSelectedDate(e.target.value)}
+                    className="bg-transparent text-white text-sm focus:outline-none border border-gray-600 rounded px-3 py-2 [&::-webkit-calendar-picker-indicator]:invert"
+                />
+            </div>
+
             {/* Main Content */}
-            <div className="max-w-7xl mx-auto px-6 py-8">
+            <div className="grid gap-4">
                 {error && (
-                    <div className="bg-red-500/10 border border-red-500/20 text-red-400 px-4 py-3 rounded-lg mb-6">
+                    <div className="bg-red-500/10 border border-red-500/20 rounded-lg p-4 text-red-400">
                         {error}
                     </div>
                 )}
 
                 {loading && (
-                    <div className="text-center py-12">
-                        <Activity className="w-8 h-8 animate-spin mx-auto text-[#1cd4a8]" />
-                        <p className="text-gray-400 mt-4">Loading trending stocks...</p>
+                    <div className="flex items-center justify-center py-8">
+                        <Activity className="animate-spin mr-2" />
+                        Loading trending stocks...
                     </div>
                 )}
 
                 {!loading && trendingStocks.length > 0 && (
-                    <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
+                    <div className="grid gap-3">
                         {trendingStocks.map((stock, idx) => (
                             <div
                                 key={stock.ticker}
-                                className="bg-[#0f0f12] border border-[#1f1f24] rounded-xl p-5 hover:border-[#1cd4a8]/50 transition-all"
+                                className="bg-[#1f1f24] border border-gray-700 rounded-lg p-4 hover:border-gray-600 transition-all"
                             >
-                                <div className="flex items-start justify-between mb-3">
-                                    <div className="flex-1">
-                                        <div className="flex items-center space-x-2 mb-1">
-                                            <span className="text-xs text-gray-500">#{idx + 1}</span>
-                                            <h3 className="font-bold text-white text-lg">{stock.ticker}</h3>
+                                <div className="flex items-center justify-between">
+                                    <div className="flex items-center gap-4">
+                                        <span className="text-gray-500 font-semibold">#{idx + 1}</span>
+                                        <div>
+                                            <p className="font-bold text-lg">{stock.ticker}</p>
+                                            <p className="text-gray-400 text-sm">{stock.ticker_name || `Stock ${idx + 1}`}</p>
                                         </div>
-                                        <p className="text-xs text-gray-400 line-clamp-1">{stock.ticker_name || `Stock ${idx + 1}`}</p>
                                     </div>
-                                    <div
-                                        className={`px-2 py-1 rounded text-xs font-semibold whitespace-nowrap ml-2 ${stock.change_percent >= 0
-                                                ? 'bg-green-500/20 text-green-400'
-                                                : 'bg-red-500/20 text-red-400'
-                                            }`}
-                                    >
-                                        {stock.change_percent >= 0 ? '+' : ''}
-                                        {stock.change_percent}%
-                                    </div>
-                                </div>
-
-                                <div className="space-y-2">
-                                    <div className="flex justify-between items-center">
-                                        <span className="text-sm text-gray-400">Price</span>
-                                        <span className="text-lg font-semibold text-[#1cd4a8]">Rs. {stock.price}</span>
-                                    </div>
-                                    <div className="flex justify-between items-center">
-                                        <span className="text-sm text-gray-400">Change</span>
-                                        <span className={`text-sm font-medium ${stock.change >= 0 ? 'text-green-400' : 'text-red-400'}`}>
-                                            {stock.change >= 0 ? '+' : ''}
-                                            {stock.change}
-                                        </span>
-                                    </div>
-                                    {stock.volume_ratio && (
-                                        <div className="flex justify-between items-center">
-                                            <span className="text-sm text-gray-400">Vol Ratio</span>
-                                            <span className="text-sm text-white">{stock.volume_ratio.toFixed(4)}</span>
+                                    <div className="text-right">
+                                        <div
+                                            className={`inline-block px-3 py-1 rounded-lg font-semibold ${stock.change_percent >= 0
+                                                    ? 'bg-green-500/20 text-green-400'
+                                                    : 'bg-red-500/20 text-red-400'
+                                                }`}
+                                        >
+                                            {stock.change_percent >= 0 ? '+' : ''} {stock.change_percent}%
                                         </div>
-                                    )}
+                                        <p className="text-gray-300 text-sm mt-2">Price Rs. {stock.price}</p>
+                                        <p
+                                            className={`text-sm font-medium ${stock.change >= 0 ? 'text-green-400' : 'text-red-400'
+                                                }`}
+                                        >
+                                            {stock.change >= 0 ? '+' : ''} {stock.change}
+                                        </p>
+                                        {stock.volume_ratio && (
+                                            <p className="text-gray-400 text-xs mt-1">Vol Ratio {stock.volume_ratio.toFixed(4)}</p>
+                                        )}
+                                    </div>
                                 </div>
                             </div>
                         ))}
@@ -125,9 +140,9 @@ export default function Trending({ token }) {
                 )}
 
                 {!loading && trendingStocks.length === 0 && !error && (
-                    <div className="text-center py-12">
-                        <TrendingUp className="w-16 h-16 text-gray-600 mx-auto mb-4" />
-                        <p className="text-gray-400">No trending stocks data available</p>
+                    <div className="text-center py-8 text-gray-400">
+                        <Activity size={40} className="mx-auto mb-2 opacity-50" />
+                        No trending stocks data available
                     </div>
                 )}
             </div>

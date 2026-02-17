@@ -2,4 +2,5 @@
 Models package.
 """
 
-from backend.models.user import User  # re-export for convenience
+from backend.models.user import User
+from backend.models.trending import TrendingStock

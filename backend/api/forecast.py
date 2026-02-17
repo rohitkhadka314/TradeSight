@@ -16,6 +16,8 @@ from backend import schemas, models
 from backend.api.auth import get_current_user
 from backend.database import get_db
 from backend.utils.data_cleaner import clean_financial_data, prepare_nixtla_format, validate_cleaned_data, standardize_column_names
+from datetime import date as date_type
+from sqlalchemy import desc
 
 router = APIRouter(prefix="/forecast", tags=["forecast"])
 
@@ -226,12 +228,55 @@ def forecast(
 @router.get("/trending")
 def get_trending_stocks(
     limit: int = Query(10, ge=1, le=50),
+    date: date_type = Query(None, description="Date to fetch trending stocks for (YYYY-MM-DD)"),
+    db: Session = Depends(get_db),
     current_user = Depends(get_current_user),
 ):
     """
-    Get trending stocks from OnlineKhabar NEPSE API.
-    Returns top stocks from live market data.
+    Get trending stocks.
+    If date is provided, returns trending stocks for that date from history.
+    If date is not provided or is today, fetches live data from OnlineKhabar NEPSE API
+    and saves it to history if not already present.
     """
+    target_date = date or date_type.today()
+    
+    # If request is for a past date, return from DB
+    if target_date < date_type.today():
+        cached_stocks = db.query(models.TrendingStock).filter(
+            models.TrendingStock.date == target_date
+        ).order_by(desc(models.TrendingStock.change_percent)).all() # Order by volatility (change %)
+        
+        if not cached_stocks:
+             return {
+                'trending': [],
+                'total': 0,
+                'source': 'Database History',
+                'date': target_date.isoformat(),
+                'message': 'No trending data available for this date.'
+            }
+            
+        formatted_stocks = [
+            {
+                'ticker': stock.ticker,
+                'ticker_name': stock.ticker_name,
+                'price': stock.price,
+                'change': stock.change,
+                'change_percent': stock.change_percent,
+                'volume_ratio': stock.volume_ratio,
+            } for stock in cached_stocks
+        ]
+        
+        # Sort by absolute change percent for display
+        formatted_stocks.sort(key=lambda x: abs(x['change_percent']), reverse=True)
+
+        return {
+            'trending': formatted_stocks[:limit],
+            'total': len(formatted_stocks),
+            'source': 'Database History',
+            'date': target_date.isoformat()
+        }
+
+    # If request is for today, fetch live AND merge with DB history
     try:
         # Fetch from OnlineKhabar API
         response = requests.get(
@@ -241,32 +286,106 @@ def get_trending_stocks(
         response.raise_for_status()
         
         data = response.json()
-        trending_stocks = data.get('response', [])
+        trending_stocks_api = data.get('response', [])
         
-        # Convert to our format and sort by percentage change
-        formatted_stocks = []
-        for stock in trending_stocks:
+        # Process API data
+        for stock in trending_stocks_api:
             try:
-                formatted_stocks.append({
-                    'ticker': stock.get('ticker', ''),
+                ticker = stock.get('ticker', '')
+                if not ticker: continue
+                
+                # Check if exists for today
+                existing_stock = db.query(models.TrendingStock).filter(
+                    models.TrendingStock.date == target_date,
+                    models.TrendingStock.ticker == ticker
+                ).first()
+                
+                stock_data = {
+                    'ticker': ticker,
                     'ticker_name': stock.get('ticker_name', ''),
                     'price': float(stock.get('latest_price', 0)),
                     'change': float(stock.get('points_change', 0)),
                     'change_percent': float(stock.get('percentage_change', 0)),
                     'volume_ratio': float(stock.get('traded_of_mkt_cap', 0)),
-                })
+                }
+
+                if existing_stock:
+                    # Update existing
+                    for key, value in stock_data.items():
+                        setattr(existing_stock, key, value)
+                else:
+                    # Insert new
+                    new_stock = models.TrendingStock(
+                        date=target_date,
+                        **stock_data
+                    )
+                    db.add(new_stock)
+                    
             except (ValueError, TypeError):
                 continue
+        
+        try:
+            db.commit()
+        except Exception as e:
+            print(f"Failed to save trending stocks to DB: {e}")
+            db.rollback()
+        
+        # Now fetch ALL data for today from DB (merged result)
+        merged_stocks = db.query(models.TrendingStock).filter(
+            models.TrendingStock.date == target_date
+        ).all()
+        
+        formatted_stocks = [
+            {
+                'ticker': stock.ticker,
+                'ticker_name': stock.ticker_name,
+                'price': stock.price,
+                'change': stock.change,
+                'change_percent': stock.change_percent,
+                'volume_ratio': stock.volume_ratio,
+            } for stock in merged_stocks
+        ]
         
         # Sort by absolute percentage change (volatility)
         formatted_stocks.sort(key=lambda x: abs(x['change_percent']), reverse=True)
         
-        # Return top N
         return {
             'trending': formatted_stocks[:limit],
             'total': len(formatted_stocks),
-            'source': 'OnlineKhabar NEPSE',
+            'source': 'OnlineKhabar NEPSE (Live + Merged History)',
+            'date': target_date.isoformat()
         }
+        
+    except requests.exceptions.RequestException as e:
+        # Fallback to DB if API fails
+        cached_stocks = db.query(models.TrendingStock).filter(
+            models.TrendingStock.date == target_date
+        ).all()
+        
+        if cached_stocks:
+             formatted_stocks = [
+                {
+                    'ticker': stock.ticker,
+                    'ticker_name': stock.ticker_name,
+                    'price': stock.price,
+                    'change': stock.change,
+                    'change_percent': stock.change_percent,
+                    'volume_ratio': stock.volume_ratio,
+                } for stock in cached_stocks
+            ]
+             formatted_stocks.sort(key=lambda x: abs(x['change_percent']), reverse=True)
+             return {
+                'trending': formatted_stocks[:limit],
+                'total': len(formatted_stocks),
+                'source': 'Database History (API Failed)',
+                'date': target_date.isoformat(),
+                'warning': f"Live fetch failed: {str(e)}"
+            }
+
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail=f"Failed to fetch trending data from API: {str(e)}"
+        )
         
     except requests.exceptions.RequestException as e:
         raise HTTPException(
