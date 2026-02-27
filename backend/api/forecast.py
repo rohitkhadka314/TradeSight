@@ -8,16 +8,22 @@ from typing import List
 
 import pandas as pd
 import requests
-from fastapi import APIRouter, Depends, HTTPException, Query, status
-from nixtla import NixtlaClient
+from fastapi import APIRouter, Depends, HTTPException, Query, status, File, UploadFile
 from sqlalchemy.orm import Session
 from dotenv import load_dotenv
 from backend import schemas, models
 from backend.api.auth import get_current_user
 from backend.database import get_db
 from backend.utils.data_cleaner import clean_financial_data, prepare_nixtla_format, validate_cleaned_data, standardize_column_names
+from backend.utils.upload_handler import save_uploaded_file, load_uploaded_file, delete_uploaded_file, get_user_uploads
 from datetime import date as date_type
 from sqlalchemy import desc
+
+try:
+    from nixtla import NixtlaClient
+    NIXTLA_AVAILABLE = True
+except ImportError:
+    NIXTLA_AVAILABLE = False
 
 router = APIRouter(prefix="/forecast", tags=["forecast"])
 
@@ -81,7 +87,12 @@ def load_history(ticker: str, include_ohlcv: bool = False) -> pd.DataFrame:
 
 
 
-def get_timegpt_client() -> NixtlaClient:
+def get_timegpt_client() -> "NixtlaClient":  # type: ignore
+    if not NIXTLA_AVAILABLE:
+        raise HTTPException(
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            detail="TimeGPT (Nixtla) not installed. Install with: pip install nixtla",
+        )
     # Support both NIXTLA_API (notebook) and NIXTLA_API_KEY
     api_key = os.getenv("NIXTLA_API") or os.getenv("NIXTLA_API_KEY")
     if not api_key:
@@ -101,11 +112,58 @@ def get_tickers():
     return {"tickers": tickers}
 
 
+@router.get("/historical/{ticker}", response_model=schemas.ForecastResponse)
+def get_historical_data(
+    ticker: str,
+    db: Session = Depends(get_db),
+    current_user=Depends(get_current_user),
+):
+    """
+    Get historical data only (no forecast generation or Nixtla API calls).
+    Lightweight endpoint for displaying historical trends on page load.
+    Requires authentication.
+    """
+    available_tickers = get_available_tickers()
+    if ticker not in available_tickers:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail=f"Invalid ticker '{ticker}'. Available tickers: {', '.join(available_tickers)}",
+        )
+
+    try:
+        # Load historical data only (no OHLCV features needed for plot)
+        history = load_history(ticker, include_ohlcv=False)
+    except (FileNotFoundError, ValueError) as exc:
+        raise HTTPException(
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR, detail=str(exc)
+        ) from exc
+
+    # Prepare historical points
+    historical_points: List[schemas.HistoricalPoint] = [
+        schemas.HistoricalPoint(date=row[0], close=float(row[1]))
+        for row in history.itertuples(index=False)
+    ]
+
+    # Return only historical data, no forecast or features
+    return schemas.ForecastResponse(
+        historical=historical_points,
+        forecast=[],
+        price_action_features=None,
+        forecast_error=None,
+    )
+
+
 @router.get("", response_model=schemas.ForecastResponse)
 def forecast(
     ticker: str = Query("NEPSE", description="Stock ticker symbol"),
     days: int = Query(7, ge=5, le=30, description="Number of days to forecast (must be between 5 and 30)"),
     use_price_action: bool = Query(False, description="Enable price action feature engineering"),
+    candlestick_patterns: bool = Query(True, description="Include candlestick patterns"),
+    momentum_indicators: bool = Query(True, description="Include momentum indicators (RSI, MACD)"),
+    volatility_indicators: bool = Query(True, description="Include volatility indicators (ATR, Bollinger Bands)"),
+    support_resistance: bool = Query(True, description="Include support/resistance proxies (SMA, Donchian)"),
+    volume_indicators: bool = Query(True, description="Include volume indicators"),
+    compare_baseline_models: bool = Query(False, description="Compare with baseline models (AR, ARIMA)"),
     db: Session = Depends(get_db),  # noqa: ARG001 - kept for symmetry/extension
     current_user=Depends(get_current_user),
 ):
@@ -115,6 +173,10 @@ def forecast(
     
     When use_price_action is True, calculates and returns technical indicators
     including candlestick patterns, momentum, volatility, and support/resistance proxies.
+    Users can selectively enable/disable different feature categories.
+    
+    When compare_baseline_models is True, also generates forecasts using statistical baseline
+    models (AR, ARIMA) to allow comparison with TimeGPT results.
     """
     available_tickers = get_available_tickers()
     if ticker not in available_tickers:
@@ -133,18 +195,52 @@ def forecast(
 
     # Calculate price action features if enabled
     price_action_summary = None
+    selected_features = schemas.PriceActionFeatureSet(
+        candlestick_patterns=candlestick_patterns,
+        momentum_indicators=momentum_indicators,
+        volatility_indicators=volatility_indicators,
+        support_resistance=support_resistance,
+        volume_indicators=volume_indicators,
+    )
+    
     if use_price_action:
         try:
             from backend.utils.feature_engineer import FeatureEngineer
             
             engineer = FeatureEngineer()
-            history_with_features = engineer.calculate_all_features(history)
             
-            # Get feature summary for display
-            price_action_summary = engineer.get_feature_summary(history_with_features, num_recent=10)
-            
-            # Use the enriched data for forecasting
-            history = history_with_features
+            # Calculate features selectively based on user selection
+            if any([candlestick_patterns, momentum_indicators, volatility_indicators, 
+                   support_resistance, volume_indicators]):
+                
+                # Start with a copy of history
+                history_with_features = history.copy()
+                
+                # Calculate selected features only
+                if candlestick_patterns:
+                    history_with_features = engineer.calculate_candlestick_patterns(history_with_features)
+                
+                if momentum_indicators:
+                    history_with_features = engineer.calculate_momentum_indicators(history_with_features)
+                
+                if volatility_indicators:
+                    history_with_features = engineer.calculate_volatility_indicators(history_with_features)
+                
+                if support_resistance:
+                    history_with_features = engineer.calculate_support_resistance_proxies(history_with_features)
+                
+                if volume_indicators:
+                    history_with_features = engineer.calculate_volume_indicators(history_with_features)
+                
+                # Fill NaN values
+                history_with_features = history_with_features.fillna(method='bfill').fillna(0)
+                
+                # Get feature summary for display
+                price_action_summary = engineer.get_feature_summary(history_with_features, num_recent=10)
+                
+                # Use the enriched data for forecasting
+                history = history_with_features
+                
         except ImportError as exc:
             raise HTTPException(
                 status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
@@ -218,11 +314,46 @@ def forecast(
         forecast_error = f"Forecast unavailable: {str(exc)}"
         # Don't raise - allow the response to return with empty forecast
 
+    # Generate baseline model comparison if requested
+    baseline_comparison = None
+    if compare_baseline_models:
+        try:
+            from backend.utils.baseline_models import BaselineModels
+            
+            baseline = BaselineModels()
+            
+            # Use just the close prices for baseline comparison
+            historical_data = load_history(ticker, include_ohlcv=False)
+            
+            # Ensure we have enough data
+            if len(historical_data) > 10:
+                # Run comparison
+                comparison_results = baseline.compare_models(
+                    historical_data['close'], 
+                    steps=days
+                )
+                
+                # Build response object
+                baseline_comparison = schemas.BaselineComparisonResponse(
+                    ticker=ticker,
+                    days=days,
+                    stationarity=comparison_results.get('stationarity', {}),
+                    models=comparison_results.get('models', {})
+                )
+        except ImportError:
+            # statsmodels not installed, just skip comparison
+            pass
+        except Exception as exc:
+            # Log the error but don't fail the main forecast
+            print(f"Baseline comparison error for {ticker}: {exc}")
+
     return schemas.ForecastResponse(
         historical=historical_points,
         forecast=forecast_points,
         price_action_features=price_action_summary,
         forecast_error=forecast_error,
+        selected_features=selected_features if use_price_action else None,
+        baseline_comparison=baseline_comparison,
     )
 
 @router.get("/trending")
@@ -688,4 +819,332 @@ async def quantile_forecast(
         raise HTTPException(
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
             detail=str(exc)
+        ) from exc
+
+
+# ============================================================================
+# Upload-based Endpoints (User-provided financial data)
+# ============================================================================
+
+@router.post("/upload", response_model=schemas.UploadResponse)
+async def upload_file(
+    file: UploadFile = File(...),
+    current_user = Depends(get_current_user),
+):
+    """
+    Upload a CSV file with OHLCV data.
+    Validates that the file only contains OHLCV columns (Open, High, Low, Close, Volume, Date).
+    Returns file_id which can be used for forecasting, risk analysis, and backtesting.
+    """
+    try:
+        # Read file content
+        content = await file.read()
+        
+        # Save and validate
+        success, error_msg, file_id = save_uploaded_file(
+            content,
+            file.filename,
+            current_user.id
+        )
+        
+        if not success:
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail=error_msg
+            )
+        
+        # Load and get metadata
+        df, load_error = load_uploaded_file(current_user.id, file_id)
+        if load_error:
+            raise HTTPException(
+                status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+                detail=load_error
+            )
+        
+        # Get valid columns
+        df.columns = df.columns.str.lower().str.strip()
+        valid_cols = sorted(list(df.columns))
+        
+        # Get date range
+        date_range = {
+            "start": df['date'].min().strftime('%Y-%m-%d'),
+            "end": df['date'].max().strftime('%Y-%m-%d')
+        }
+        
+        return schemas.UploadResponse(
+            file_id=file_id,
+            filename=file.filename,
+            valid_columns=valid_cols,
+            row_count=len(df),
+            date_range=date_range
+        )
+        
+    except HTTPException:
+        raise
+    except Exception as exc:
+        raise HTTPException(
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            detail=f"Upload failed: {str(exc)}"
+        ) from exc
+
+
+@router.get("/uploads", response_model=schemas.UploadListResponse)
+def list_uploads(current_user = Depends(get_current_user)):
+    """
+    List all uploaded files for the current user.
+    """
+    try:
+        file_ids = get_user_uploads(current_user.id)
+        uploads = []
+        
+        for file_id in file_ids:
+            df, error = load_uploaded_file(current_user.id, file_id)
+            if error:
+                continue
+            
+            uploads.append({
+                "file_id": file_id,
+                "row_count": len(df),
+                "date_range": {
+                    "start": df['date'].min().strftime('%Y-%m-%d'),
+                    "end": df['date'].max().strftime('%Y-%m-%d')
+                },
+                "columns": sorted(list(df.columns))
+            })
+        
+        return schemas.UploadListResponse(uploads=uploads)
+        
+    except Exception as exc:
+        raise HTTPException(
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            detail=str(exc)
+        ) from exc
+
+
+@router.delete("/upload/{file_id}")
+def delete_upload(
+    file_id: str,
+    current_user = Depends(get_current_user)
+):
+    """
+    Delete an uploaded file.
+    """
+    try:
+        success, error_msg = delete_uploaded_file(current_user.id, file_id)
+        
+        if not success:
+            raise HTTPException(
+                status_code=status.HTTP_404_NOT_FOUND,
+                detail=error_msg
+            )
+        
+        return {"message": "File deleted successfully"}
+        
+    except HTTPException:
+        raise
+    except Exception as exc:
+        raise HTTPException(
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            detail=str(exc)
+        ) from exc
+
+
+@router.post("/upload-forecast", response_model=schemas.ForecastResponse)
+def forecast_uploaded_file(
+    request: schemas.UploadForecastRequest,
+    current_user = Depends(get_current_user),
+):
+    """
+    Generate forecast for uploaded data.
+    Uses TimeGPT with historical data from the uploaded CSV.
+    """
+    try:
+        # Load uploaded file
+        history, load_error = load_uploaded_file(current_user.id, request.file_id)
+        if load_error:
+            raise HTTPException(
+                status_code=status.HTTP_404_NOT_FOUND,
+                detail=f"File not found: {load_error}"
+            )
+        
+        # Clean the data
+        history_clean = clean_financial_data(history)
+        
+        # Prepare for TimeGPT
+        h = request.h
+        nixtla_df = prepare_nixtla_format(
+            history_clean,
+            "uploaded_data",
+            "date",
+            "close"
+        )
+        
+        # Generate forecast
+        try:
+            nixtla_client = get_timegpt_client()
+            fcst = nixtla_client.forecast(nixtla_df, h=h, freq='D')
+        except Exception as forecast_error:
+            # Return historical data even if forecast fails
+            historical_points = [
+                schemas.HistoricalPoint(
+                    date=row['date'],
+                    close=float(row['close'])
+                )
+                for _, row in history_clean.iterrows()
+            ]
+            
+            return schemas.ForecastResponse(
+                historical=historical_points,
+                forecast=[],
+                forecast_error=str(forecast_error)
+            )
+        
+        # Format response
+        historical_points = [
+            schemas.HistoricalPoint(
+                date=row['date'],
+                close=float(row['close'])
+            )
+            for _, row in history_clean.iterrows()
+        ]
+        
+        forecast_points = [
+            schemas.ForecastPoint(
+                date=row['ds'],
+                forecast=float(row['TimeGPT'])
+            )
+            for _, row in fcst.iterrows()
+        ]
+        
+        return schemas.ForecastResponse(
+            historical=historical_points,
+            forecast=forecast_points
+        )
+        
+    except HTTPException:
+        raise
+    except Exception as exc:
+        raise HTTPException(
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            detail=f"Forecast failed: {str(exc)}"
+        ) from exc
+
+
+@router.post("/upload-risk", response_model=schemas.RiskAnalysisResponse)
+def analyze_uploaded_risk(
+    request: schemas.UploadRiskRequest,
+    current_user = Depends(get_current_user),
+):
+    """
+    Perform risk analysis on uploaded data.
+    """
+    try:
+        # Load uploaded file
+        history, load_error = load_uploaded_file(current_user.id, request.file_id)
+        if load_error:
+            raise HTTPException(
+                status_code=status.HTTP_404_NOT_FOUND,
+                detail=f"File not found: {load_error}"
+            )
+        
+        # Clean the data
+        history_clean = clean_financial_data(history)
+        
+        # Calculate technical features and risk metrics
+        from backend.utils.feature_engineer import FeatureEngineer
+        engineer = FeatureEngineer()
+        history_with_features = engineer.calculate_all_features(history_clean)
+        
+        # Calculate risk metrics
+        risk_metrics = engineer.calculate_risk_metrics(history_with_features)
+        
+        if 'error' in risk_metrics:
+            raise HTTPException(
+                status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+                detail=risk_metrics['error']
+            )
+        
+        # Add ticker identifier for uploaded data
+        risk_metrics['ticker'] = f"uploaded_{request.file_id[:8]}"
+        
+        return schemas.RiskAnalysisResponse(**risk_metrics)
+        
+    except HTTPException:
+        raise
+    except ImportError as exc:
+        raise HTTPException(
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            detail="TA-Lib not installed. Risk analysis requires TA-Lib.",
+        ) from exc
+    except Exception as exc:
+        raise HTTPException(
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            detail=f"Risk analysis failed: {str(exc)}"
+        ) from exc
+
+
+@router.post("/upload-backtest", response_model=schemas.BacktestResponse)
+def backtest_uploaded_file(
+    request: schemas.UploadBacktestRequest,
+    current_user = Depends(get_current_user),
+):
+    """
+    Run backtest with custom parameters on uploaded data.
+    Supports SMA, EMA, RSI, MACD, and Bollinger Bands strategies.
+    """
+    try:
+        # Load uploaded file
+        history, load_error = load_uploaded_file(current_user.id, request.file_id)
+        if load_error:
+            raise HTTPException(
+                status_code=status.HTTP_404_NOT_FOUND,
+                detail=f"File not found: {load_error}"
+            )
+        
+        # Clean the data
+        history_clean = clean_financial_data(history)
+        
+        # Prepare strategy parameters
+        strategy_params = {
+            'initial_capital': request.initial_capital,
+            'sma_short': request.sma_short,
+            'sma_long': request.sma_long,
+            'ema_period': request.ema_period,
+            'rsi_period': request.rsi_period,
+            'rsi_oversold': request.rsi_oversold,
+            'rsi_overbought': request.rsi_overbought,
+            'use_sma': request.use_sma,
+            'use_rsi': request.use_rsi,
+            'use_macd': request.use_macd,
+            'use_bb': request.use_bb,
+        }
+        
+        # Run backtest
+        from backend.utils.backtester import Backtester
+        backtester = Backtester()
+        results = backtester.run_backtest(history_clean, strategy_params)
+        
+        if 'error' in results:
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail=results['error']
+            )
+        
+        # Add identifier and strategy params to response
+        results['ticker'] = f"uploaded_{request.file_id[:8]}"
+        results['strategy_params'] = strategy_params
+        
+        return schemas.BacktestResponse(**results)
+        
+    except HTTPException:
+        raise
+    except ImportError as exc:
+        raise HTTPException(
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            detail="TA-Lib not installed. Backtesting requires TA-Lib.",
+        ) from exc
+    except Exception as exc:
+        raise HTTPException(
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            detail=f"Backtesting failed: {str(exc)}"
         ) from exc

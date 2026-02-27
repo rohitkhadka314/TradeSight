@@ -1,6 +1,9 @@
 import React, { useEffect, useMemo, useState } from 'react'
-import { LineChart, BarChart3, Target, Activity, AlertCircle, Book, TrendingUp } from 'lucide-react'
+import { LineChart, BarChart3, Target, Activity, AlertCircle, Book, TrendingUp, Upload } from 'lucide-react'
 import { useNavigate } from 'react-router-dom'
+import DataUpload from '../components/DataUpload'
+import FeatureSelector from '../components/FeatureSelector'
+import ModelComparisonSelector from '../components/ModelComparisonSelector'
 
 const API_BASE = import.meta.env.VITE_API_BASE_URL || 'http://127.0.0.1:8000'
 
@@ -49,6 +52,7 @@ export default function ForecastPage({ token, onLogout }) {
   const [showComparison, setShowComparison] = useState(false)
   const [showBacktest, setShowBacktest] = useState(false)
   const [showArticles, setShowArticles] = useState(false)
+  const [showUpload, setShowUpload] = useState(false)
   const [comparisonTickers, setComparisonTickers] = useState([])
   const [backtestDays, setBacktestDays] = useState(30)
   const [backtestLoading, setBacktestLoading] = useState(false)
@@ -56,6 +60,17 @@ export default function ForecastPage({ token, onLogout }) {
   const [showTrending, setShowTrending] = useState(false)
   const [trendingStocks, setTrendingStocks] = useState([])
   const [trendingLoading, setTrendingLoading] = useState(false)
+  const [expandedFeatures, setExpandedFeatures] = useState(false)
+  const [selectedFeatures, setSelectedFeatures] = useState({
+    candlestick_patterns: true,
+    momentum_indicators: true,
+    volatility_indicators: true,
+    support_resistance: true,
+    volume_indicators: true,
+  })
+  const [compareBaseline, setCompareBaseline] = useState(false)
+  const [expandedModels, setExpandedModels] = useState(false)
+  const [baselineComparison, setBaselineComparison] = useState(null)
 
   const resetMessages = () => {
     setError('')
@@ -101,6 +116,34 @@ export default function ForecastPage({ token, onLogout }) {
     }
   }, [token])
 
+  // Auto-fetch historical trend data whenever ticker changes
+  useEffect(() => {
+    const fetchHistoricalTrend = async () => {
+      if (!token || !ticker) return
+
+      try {
+        const url = `${API_BASE}/forecast/historical/${ticker}`
+        const res = await fetch(url, {
+          headers: {
+            Authorization: `Bearer ${token}`,
+          },
+        })
+        const data = await res.json()
+
+        if (res.ok) {
+          setHistorical(data.historical || [])
+          // Clear forecast and price action features on auto-fetch
+          setForecast([])
+          setPriceActionFeatures(null)
+        }
+      } catch (err) {
+        console.error(`Failed to fetch historical data for ${ticker}:`, err)
+      }
+    }
+
+    fetchHistoricalTrend()
+  }, [ticker, token])
+
   const fetchForecast = async () => {
     if (!token) {
       setError('Not authenticated. Please log in.')
@@ -111,7 +154,18 @@ export default function ForecastPage({ token, onLogout }) {
     resetMessages()
 
     try {
-      const url = `${API_BASE}/forecast?ticker=${ticker}&days=${days}&use_price_action=${usePriceAction}`
+      const params = new URLSearchParams({
+        ticker,
+        days,
+        use_price_action: usePriceAction,
+        candlestick_patterns: selectedFeatures.candlestick_patterns,
+        momentum_indicators: selectedFeatures.momentum_indicators,
+        volatility_indicators: selectedFeatures.volatility_indicators,
+        support_resistance: selectedFeatures.support_resistance,
+        volume_indicators: selectedFeatures.volume_indicators,
+        compare_baseline_models: compareBaseline,
+      })
+      const url = `${API_BASE}/forecast?${params.toString()}`
       const res = await fetch(url, {
         headers: {
           Authorization: `Bearer ${token}`,
@@ -131,6 +185,7 @@ export default function ForecastPage({ token, onLogout }) {
       setHistorical(data.historical || [])
       setForecast(data.forecast || [])
       setPriceActionFeatures(data.price_action_features || null)
+      setBaselineComparison(data.baseline_comparison || null)
 
       // Handle partial success (historical + features but no forecast)
       if (data.forecast_error) {
@@ -302,8 +357,26 @@ export default function ForecastPage({ token, onLogout }) {
             <TrendingUp className="w-4 h-4" />
             <span>Quantile Forecast</span>
           </button>
+          <button
+            onClick={() => setShowUpload(!showUpload)}
+            className={`flex items-center space-x-2 px-4 py-2.5 rounded-lg transition-all text-sm font-medium flex-1 ${
+              showUpload
+                ? 'bg-[#1cd4a8]/20 border border-[#1cd4a8] text-[#1cd4a8]'
+                : 'bg-[#0f0f12] border border-[#1f1f24] hover:border-[#1cd4a8]/50 text-gray-300 hover:text-[#1cd4a8]'
+            }`}
+          >
+            <Upload className="w-4 h-4" />
+            <span>Upload Data</span>
+          </button>
         </div>
       </div>
+
+      {/* Upload Data Section */}
+      {showUpload && (
+        <div className="max-w-7xl mx-auto px-6 py-6">
+          <DataUpload token={token} />
+        </div>
+      )}
 
       {/* Articles Section */}
       {showArticles && (
@@ -594,6 +667,29 @@ export default function ForecastPage({ token, onLogout }) {
               </label>
             </div>
           </div>
+
+          {/* Feature Selector - Only show when price action is enabled */}
+          {usePriceAction && (
+            <div className="mb-6">
+              <FeatureSelector 
+                selectedFeatures={selectedFeatures}
+                onFeatureChange={setSelectedFeatures}
+                expanded={expandedFeatures}
+                onExpandChange={setExpandedFeatures}
+              />
+            </div>
+          )}
+
+          {/* Model Comparison Selector */}
+          <div className="mb-6">
+            <ModelComparisonSelector 
+              compareBaseline={compareBaseline}
+              onToggleComparison={setCompareBaseline}
+              expanded={expandedModels}
+              onExpandChange={setExpandedModels}
+            />
+          </div>
+
           <button
             type="submit"
             disabled={loading}
@@ -620,6 +716,124 @@ export default function ForecastPage({ token, onLogout }) {
             </div>
           )}
         </form>
+
+        {/* Baseline Model Comparison Display */}
+        {baselineComparison && (
+          <div className="bg-[#0f0f12] border border-[#1f1f24] rounded-xl p-6 mb-6">
+            <h3 className="text-xl font-bold text-white mb-4 flex items-center">
+              <BarChart3 className="w-5 h-5 mr-2 text-[#1cd4a8]" />
+              Baseline Model Comparison
+            </h3>
+
+            {/* Stationarity Info */}
+            {baselineComparison.stationarity && (
+              <div className="mb-6 bg-[#0a0a0f] border border-[#1f1f24] rounded-lg p-4">
+                <h4 className="text-sm font-semibold text-white mb-3">Series Stationarity (ADF Test)</h4>
+                <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
+                  <div>
+                    <p className="text-xs text-gray-400">Status</p>
+                    <p className={`text-sm font-bold ${baselineComparison.stationarity.is_stationary ? 'text-green-400' : 'text-yellow-400'}`}>
+                      {baselineComparison.stationarity.is_stationary ? 'Stationary' : 'Non-Stationary'}
+                    </p>
+                  </div>
+                  {baselineComparison.stationarity.p_value !== undefined && (
+                    <div>
+                      <p className="text-xs text-gray-400">P-Value</p>
+                      <p className="text-sm font-bold text-white">{baselineComparison.stationarity.p_value.toFixed(4)}</p>
+                    </div>
+                  )}
+                  {baselineComparison.stationarity.adf_statistic !== undefined && (
+                    <div>
+                      <p className="text-xs text-gray-400">ADF Statistic</p>
+                      <p className="text-sm font-bold text-white">{baselineComparison.stationarity.adf_statistic.toFixed(4)}</p>
+                    </div>
+                  )}
+                  {baselineComparison.stationarity.num_observations !== undefined && (
+                    <div>
+                      <p className="text-xs text-gray-400">Observations</p>
+                      <p className="text-sm font-bold text-white">{baselineComparison.stationarity.num_observations}</p>
+                    </div>
+                  )}
+                </div>
+                {baselineComparison.stationarity.interpretation && (
+                  <p className="text-xs text-gray-400 mt-3 italic">{baselineComparison.stationarity.interpretation}</p>
+                )}
+              </div>
+            )}
+
+            {/* Model Forecasts */}
+            <div className="space-y-4">
+              {baselineComparison.models && Object.entries(baselineComparison.models).map(([modelName, modelResult]) => (
+                <div key={modelName} className="bg-[#0a0a0f] border border-[#1f1f24] rounded-lg p-4">
+                  <div className="flex items-center justify-between mb-3">
+                    <h4 className="font-semibold text-white">{modelName}</h4>
+                    {modelResult.success !== false && modelResult.forecast && modelResult.forecast.length > 0 && (
+                      <span className="text-xs bg-green-500/20 text-green-400 px-2 py-1 rounded">✓ Success</span>
+                    )}
+                    {!modelResult.success && (
+                      <span className="text-xs bg-red-500/20 text-red-400 px-2 py-1 rounded">✗ Failed</span>
+                    )}
+                    {modelResult.warning && (
+                      <span className="text-xs bg-yellow-500/20 text-yellow-400 px-2 py-1 rounded">⚠ Warning</span>
+                    )}
+                  </div>
+
+                  {modelResult.error && (
+                    <p className="text-xs text-red-400 mb-2">Error: {modelResult.error}</p>
+                  )}
+                  {modelResult.warning && (
+                    <p className="text-xs text-yellow-400 mb-2">{modelResult.warning}</p>
+                  )}
+
+                  {modelResult.forecast && modelResult.forecast.length > 0 && (
+                    <>
+                      <div className="grid grid-cols-2 md:grid-cols-4 gap-2 mb-3">
+                        {modelResult.forecast.slice(0, 4).map((val, idx) => (
+                          <div key={idx}>
+                            <p className="text-xs text-gray-400">Day {idx + 1}</p>
+                            <p className="text-sm font-bold text-[#1cd4a8]">{val.toFixed(2)}</p>
+                          </div>
+                        ))}
+                      </div>
+                      <p className="text-xs text-gray-400">
+                        Full forecast available: {modelResult.forecast.length} points
+                      </p>
+                    </>
+                  )}
+
+                  {modelResult.aic !== undefined && (
+                    <div className="grid grid-cols-2 md:grid-cols-3 gap-2 mt-3 pt-3 border-t border-[#1f1f24]">
+                      {modelResult.aic !== undefined && (
+                        <div>
+                          <p className="text-xs text-gray-400">AIC</p>
+                          <p className="text-xs font-bold text-white">{modelResult.aic}</p>
+                        </div>
+                      )}
+                      {modelResult.bic !== undefined && (
+                        <div>
+                          <p className="text-xs text-gray-400">BIC</p>
+                          <p className="text-xs font-bold text-white">{modelResult.bic}</p>
+                        </div>
+                      )}
+                      {modelResult.rmse !== undefined && (
+                        <div>
+                          <p className="text-xs text-gray-400">RMSE</p>
+                          <p className="text-xs font-bold text-white">{modelResult.rmse}</p>
+                        </div>
+                      )}
+                    </div>
+                  )}
+                </div>
+              ))}
+            </div>
+
+            <div className="mt-4 pt-4 border-t border-[#1f1f24] bg-[#1cd4a8]/5 rounded-lg p-3">
+              <p className="text-xs text-gray-400">
+                <span className="text-[#1cd4a8] font-semibold">Comparison Guide:</span> Check stationarity status to understand which models are appropriate. AR works best with stationary data, while ARIMA can handle non-stationary data. Lower AIC/BIC values indicate better model fit.
+              </p>
+            </div>
+          </div>
+        )}
 
         {/* Price Action Features Display - Show whenever available */}
         {priceActionFeatures && priceActionFeatures.latest && (

@@ -70,11 +70,53 @@ class ForecastPoint(BaseModel):
     forecast: float
 
 
+class PriceActionFeatureSet(BaseModel):
+    """Define which price action features to calculate and use."""
+    candlestick_patterns: bool = Field(True, description="Candlestick patterns: DOJI, HAMMER, SHOOTINGSTAR, ENGULFING, MORNINGSTAR, EVENINGSTAR")
+    momentum_indicators: bool = Field(True, description="Momentum indicators: RSI, MACD")
+    volatility_indicators: bool = Field(True, description="Volatility indicators: ATR, Bollinger Bands")
+    support_resistance: bool = Field(True, description="Support/Resistance proxies: SMA, Donchian Channels")
+    volume_indicators: bool = Field(True, description="Volume indicators: Volume SMA, Relative Volume")
+
+
+class StationarityResult(BaseModel):
+    """Results from stationarity testing (ADF test)."""
+    test_name: Optional[str] = None
+    adf_statistic: Optional[float] = None
+    p_value: Optional[float] = None
+    is_stationary: Optional[bool] = None
+    critical_values: Optional[dict] = None
+    interpretation: Optional[str] = None
+    num_observations: Optional[int] = None
+    error: Optional[str] = None
+
+
+class BaselineModelForecast(BaseModel):
+    """Single baseline model forecast result."""
+    model: str
+    order: Optional[tuple] = None
+    forecast: list[float]
+    confidence_intervals: dict = Field(default={"lower": [], "upper": []})
+    success: bool = True
+    error: Optional[str] = None
+    warning: Optional[str] = None
+
+
+class BaselineComparisonResponse(BaseModel):
+    """Response containing forecasts from multiple baseline models."""
+    ticker: str
+    days: int
+    stationarity: StationarityResult
+    models: dict[str, dict]  # Model name -> forecast results
+
+
 class ForecastResponse(BaseModel):
     historical: list[HistoricalPoint]
     forecast: list[ForecastPoint]
     price_action_features: Optional[dict] = None  # Feature summary when price action is enabled
     forecast_error: Optional[str] = None  # Error message if forecast failed but historical data available
+    selected_features: Optional[PriceActionFeatureSet] = None  # Which features were used for this forecast
+    baseline_comparison: Optional[BaselineComparisonResponse] = None  # Baseline models comparison when requested
 
 
 class RiskAnalysisResponse(BaseModel):
@@ -142,3 +184,38 @@ class QuantileForecastResponse(BaseModel):
     forecast: list[QuantileForecastPoint]
     levels: list[int]
 
+
+class UploadResponse(BaseModel):
+    file_id: str
+    filename: str
+    valid_columns: list[str]
+    row_count: int
+    date_range: dict  # {start: date, end: date}
+
+
+class UploadListResponse(BaseModel):
+    uploads: list[dict]  # List of {file_id, filename, row_count, date_range}
+
+
+class UploadForecastRequest(BaseModel):
+    file_id: str
+    h: int = Field(7, ge=1, le=30, description="Forecast horizon in days")
+
+
+class UploadRiskRequest(BaseModel):
+    file_id: str
+
+
+class UploadBacktestRequest(BaseModel):
+    file_id: str
+    initial_capital: float = Field(10000, ge=100, le=10000000, description="Initial capital for backtesting")
+    sma_short: int = Field(20, ge=5, le=100, description="Short SMA period")
+    sma_long: int = Field(50, ge=20, le=200, description="Long SMA period")
+    ema_period: int = Field(12, ge=5, le=50, description="EMA period")
+    rsi_period: int = Field(14, ge=5, le=30, description="RSI period")
+    rsi_oversold: int = Field(30, ge=10, le=40, description="RSI oversold threshold")
+    rsi_overbought: int = Field(70, ge=60, le=90, description="RSI overbought threshold")
+    use_sma: bool = Field(True, description="Use SMA crossover strategy")
+    use_rsi: bool = Field(True, description="Use RSI strategy")
+    use_macd: bool = Field(False, description="Use MACD strategy")
+    use_bb: bool = Field(False, description="Use Bollinger Bands strategy")
