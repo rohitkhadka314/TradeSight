@@ -5,7 +5,7 @@ FastAPI application entry point.
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
-from backend.api import auth, forecast
+from backend.api import auth, forecast, portfolio
 from backend.database import Base, engine
 from backend import models  # noqa: F401 - ensures models are registered for metadata
 
@@ -44,3 +44,4 @@ def health():
 # Mount routers
 app.include_router(auth.router)
 app.include_router(forecast.router)
+app.include_router(portfolio.router)
