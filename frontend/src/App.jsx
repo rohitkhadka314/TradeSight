@@ -9,6 +9,7 @@ import Articles from './pages/Articles'
 import Backtesting from './pages/Backtesting'
 import Trending from './pages/Trending'
 import QuantileForecast from './pages/QuantileForecast'
+import Portfolio from './pages/Portfolio'
 import './App.css'
 
 function App() {
@@ -88,6 +89,16 @@ function App() {
             element={
               token ? (
                 <QuantileForecast token={token} />
+              ) : (
+                <Navigate to="/auth" />
+              )
+            }
+          />
+          <Route
+            path="/portfolio"
+            element={
+              token ? (
+                <Portfolio token={token} />
               ) : (
                 <Navigate to="/auth" />
               )

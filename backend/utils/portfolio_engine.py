@@ -136,7 +136,16 @@ def analyse_portfolio(
         return {"error": "Portfolio analysis requires at least 2 stocks."}
 
     # ── Align on common date index ───────────────────────────────────────────
-    price_df = pd.DataFrame(price_data).dropna()
+    # Create DataFrame more carefully to handle alignment issues
+    try:
+        # Use concat instead of DataFrame constructor for better handling
+        price_df = pd.concat(price_data, axis=1)
+        # Ensure no duplicate index labels
+        price_df = price_df[~price_df.index.duplicated(keep='first')]
+        # Drop rows with any NaN values (missing data)
+        price_df = price_df.dropna()
+    except Exception as e:
+        return {"error": f"Failed to align price data: {str(e)}"}
 
     if len(price_df) < 60:
         return {"error": "Insufficient overlapping data (need ≥60 days)."}

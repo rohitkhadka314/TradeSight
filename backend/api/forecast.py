@@ -1,8 +1,10 @@
 """
 Forecast endpoint using TimeGPT and the NEPSE historical dataset.
+Falls back to ARIMA when TimeGPT API rate limit (429) is exceeded.
 """
 
 import os
+import logging
 from pathlib import Path
 from typing import List
 
@@ -16,8 +18,11 @@ from backend.api.auth import get_current_user
 from backend.database import get_db
 from backend.utils.data_cleaner import clean_financial_data, prepare_nixtla_format, validate_cleaned_data, standardize_column_names
 from backend.utils.upload_handler import save_uploaded_file, load_uploaded_file, delete_uploaded_file, get_user_uploads
+from backend.utils.baseline_models import BaselineModels
 from datetime import date as date_type
 from sqlalchemy import desc
+
+logger = logging.getLogger(__name__)
 
 try:
     from nixtla import NixtlaClient
@@ -100,7 +105,8 @@ def get_timegpt_client() -> "NixtlaClient":  # type: ignore
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
             detail="TimeGPT API key not configured. Set NIXTLA_API.",
         )
-    return NixtlaClient(api_key=api_key)
+    # Reduce retries to 1 to fail fast when rate limited
+    return NixtlaClient(api_key=api_key, max_retries=1)
 
 
 @router.get("/tickers", tags=["forecast"])
@@ -233,7 +239,7 @@ def forecast(
                     history_with_features = engineer.calculate_volume_indicators(history_with_features)
                 
                 # Fill NaN values
-                history_with_features = history_with_features.fillna(method='bfill').fillna(0)
+                history_with_features = history_with_features.bfill().fillna(0)
                 
                 # Get feature summary for display
                 price_action_summary = engineer.get_feature_summary(history_with_features, num_recent=10)
@@ -279,6 +285,7 @@ def forecast(
     
     try:
         client = get_timegpt_client()
+        logger.info(f"Attempting TimeGPT forecast for {ticker}...")
         
         # If price action is enabled, pass additional features as exogenous variables
         if use_price_action and len(history.columns) > 2:
@@ -290,9 +297,12 @@ def forecast(
                 if col in history.columns:
                     df_nixtla[col] = history[col].values
             
-            fcst = client.forecast(df_nixtla, h=days, freq="D")
+            # Pass exogenous features to TimeGPT so they are not ignored
+            fcst = client.forecast(df_nixtla, h=days, freq="D", hist_exog_list=feature_cols)
         else:
             fcst = client.forecast(df_nixtla, h=days, freq="D")
+        
+        logger.info(f"TimeGPT forecast successful for {ticker}")
         
         # Parse forecast results
         if "TimeGPT" in fcst.columns:
@@ -310,16 +320,96 @@ def forecast(
         # Re-raise HTTP exceptions (like missing API key config)
         raise
     except Exception as exc:
-        # Catch TimeGPT API errors but continue to return historical data
-        forecast_error = f"Forecast unavailable: {str(exc)}"
-        # Don't raise - allow the response to return with empty forecast
+        # Log the full exception for debugging
+        logger.error(f"TimeGPT API error for {ticker}: {type(exc).__name__}: {str(exc)}")
+        logger.debug(f"Full exception details: {repr(exc)}")
+        
+        # Check if this is a 429 rate limit error - check multiple formats
+        exc_str_full = str(exc)
+        exc_str_lower = exc_str_full.lower()
+        
+        # Multiple checks for rate limiting
+        is_rate_limit = (
+            "429" in exc_str_full or
+            "request limit" in exc_str_lower or
+            "rate limit" in exc_str_lower or
+            "reached your request limit" in exc_str_lower or
+            "You have reached your request limit" in exc_str_full or
+            # Also check the exception type name
+            "Too" in type(exc).__name__ or  # Common for TooManyRequests
+            "Rate" in type(exc).__name__
+        )
+        
+        logger.warning(f"Checking for rate limit: is_rate_limit={is_rate_limit}")
+        
+        if is_rate_limit:
+            # Try ARIMA fallback when TimeGPT hits rate limits
+            try:
+                logger.critical(f"🚨 RATE LIMIT DETECTED for {ticker}! Activating ARIMA(1,1,1) fallback...")
+                
+                # Validate that we have data to work with
+                if df_nixtla is None or len(df_nixtla) == 0:
+                    raise ValueError("No historical data available for ARIMA fallback")
+                
+                logger.info(f"ARIMA data: shape={df_nixtla.shape}, columns={list(df_nixtla.columns)}")
+                
+                baseline = BaselineModels()
+                
+                # Create a pandas Series from the close prices for ARIMA
+                price_values = df_nixtla['y'].values
+                if len(price_values) < 10:
+                    raise ValueError(f"Insufficient data for ARIMA (need ≥10 points, got {len(price_values)})")
+                
+                price_series = pd.Series(price_values, name='close')
+                logger.info(f"Starting ARIMA forecast with {len(price_series)} historical points for {days} days ahead...")
+                
+                arima_result = baseline.forecast_arima(
+                    price_series,
+                    steps=days,
+                    order=(1, 1, 1)
+                )
+                
+                logger.info(f"ARIMA forecast result: {arima_result}")
+                
+                if arima_result.get('success'):
+                    logger.info(f"✅ ARIMA fallback SUCCESSFUL for {ticker}")
+                    # Get future dates for ARIMA forecast
+                    last_date = pd.to_datetime(df_nixtla['ds'].iloc[-1])
+                    forecast_dates = pd.date_range(
+                        start=last_date + pd.Timedelta(days=1),
+                        periods=days,
+                        freq='D'
+                    )
+                    
+                    arima_forecasts = arima_result.get('forecast', [])
+                    logger.info(f"Generated {len(arima_forecasts)} ARIMA forecast points")
+                    
+                    for i, (date, value) in enumerate(zip(forecast_dates, arima_forecasts)):
+                        forecast_points.append(
+                            schemas.ForecastPoint(
+                                date=date.to_pydatetime(),
+                                forecast=float(value),
+                            )
+                        )
+                    forecast_error = f"⚠️ TimeGPT rate limit reached - Using ARIMA(1,1,1) fallback model"
+                    logger.critical(f"✅ Successfully generated {len(forecast_points)} forecast points using ARIMA for {ticker}")
+                else:
+                    error_msg = arima_result.get('error', 'Unknown error')
+                    logger.error(f"❌ ARIMA fallback FAILED for {ticker}: {error_msg}")
+                    forecast_error = f"❌ TimeGPT rate limit + ARIMA fallback also failed: {error_msg}"
+            except Exception as arima_exc:
+                # Both TimeGPT and ARIMA failed
+                logger.error(f"❌ ARIMA fallback exception for {ticker}: {type(arima_exc).__name__}: {str(arima_exc)}", exc_info=True)
+                forecast_error = f"❌ TimeGPT rate limit + ARIMA fallback failed: {str(arima_exc)}"
+        else:
+            # Not a rate limit error - catch other TimeGPT API errors
+            logger.warning(f"TimeGPT API error (not rate limit) for {ticker}: {str(exc)}")
+            forecast_error = f"Forecast unavailable: {str(exc)}"
 
     # Generate baseline model comparison if requested
     baseline_comparison = None
     if compare_baseline_models:
         try:
-            from backend.utils.baseline_models import BaselineModels
-            
             baseline = BaselineModels()
             
             # Use just the close prices for baseline comparison

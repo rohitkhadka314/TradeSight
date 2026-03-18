@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react'
-import { LineChart, BarChart3, Target, Activity, AlertCircle, Book, TrendingUp, Upload } from 'lucide-react'
+import { LineChart, BarChart3, Target, Activity, AlertCircle, Book, TrendingUp, Upload, PieChart } from 'lucide-react'
 import { useNavigate } from 'react-router-dom'
 import DataUpload from '../components/DataUpload'
 import FeatureSelector from '../components/FeatureSelector'
@@ -356,6 +356,14 @@ export default function ForecastPage({ token, onLogout }) {
           >
             <TrendingUp className="w-4 h-4" />
             <span>Quantile Forecast</span>
+          </button>
+          <button
+            id="portfolio-nav-btn"
+            onClick={() => navigate('/portfolio')}
+            className="flex items-center space-x-2 bg-[#0f0f12] border border-[#1f1f24] hover:border-[#1cd4a8]/50 px-4 py-2.5 rounded-lg transition-all text-gray-300 hover:text-[#1cd4a8] text-sm font-medium flex-1"
+          >
+            <PieChart className="w-4 h-4" />
+            <span>Portfolio</span>
           </button>
           <button
             onClick={() => setShowUpload(!showUpload)}

@@ -4,10 +4,15 @@ FastAPI application entry point.
 
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.exceptions import RequestValidationError
+from fastapi.responses import JSONResponse
+import logging
 
 from backend.api import auth, forecast, portfolio
 from backend.database import Base, engine
 from backend import models  # noqa: F401 - ensures models are registered for metadata
+
+logger = logging.getLogger(__name__)
 
 
 def init_db():
@@ -20,10 +25,31 @@ def init_db():
 
 app = FastAPI(title="ForeSight API", version="1.0.0")
 
-# Initialize database on startup
 @app.on_event("startup")
 def startup():
     init_db()
+
+# Custom exception handler for validation errors
+@app.exception_handler(RequestValidationError)
+async def validation_exception_handler(request, exc):
+    """Provide detailed validation error information."""
+    errors = []
+    for error in exc.errors():
+        errors.append({
+            "field": ".".join(str(loc) for loc in error["loc"]),
+            "message": error["msg"],
+            "type": error["type"],
+        })
+    
+    logger.error(f"Validation error on {request.url.path}: {errors}")
+    
+    return JSONResponse(
+        status_code=422,
+        content={
+            "detail": "Request validation failed",
+            "errors": errors,
+        },
+    )
 
 # Basic CORS setup for local development.
 app.add_middleware(

@@ -65,3 +65,4 @@ env/
 # backend/data/*.csv
 foreSight.db
 Recordings/
+Daily

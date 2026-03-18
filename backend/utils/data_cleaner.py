@@ -110,7 +110,12 @@ def clean_financial_data(
     
     # Forward fill numeric columns
     numeric_columns = df_filled.select_dtypes(include=['number']).columns
-    df_filled[numeric_columns] = df_filled[numeric_columns].fillna(method=fill_method)
+    if fill_method == 'ffill':
+        df_filled[numeric_columns] = df_filled[numeric_columns].ffill()
+    elif fill_method == 'bfill':
+        df_filled[numeric_columns] = df_filled[numeric_columns].bfill()
+    else:
+        df_filled[numeric_columns] = df_filled[numeric_columns].ffill()  # Default to ffill
     
     # Reset index
     df_filled = df_filled.reset_index()

@@ -7,7 +7,7 @@ from typing import Dict, List, Optional
 
 import pandas as pd
 from fastapi import APIRouter, Depends, HTTPException, Query
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, field_validator
 from sqlalchemy.orm import Session
 
 from backend.api.auth import get_current_user
@@ -39,11 +39,16 @@ def _load_close(ticker: str) -> Optional[pd.Series]:
         if date_col:
             df[date_col] = pd.to_datetime(df[date_col], errors="coerce")
             df = df.dropna(subset=[date_col]).set_index(date_col).sort_index()
+            # Remove duplicate index values (keep first occurrence of each date)
+            df = df[~df.index.duplicated(keep='first')]
 
         if "close" not in df.columns:
             return None
 
-        return df["close"].astype(float)
+        series = df["close"].astype(float)
+        # Ensure the series name is set to ticker for clarity
+        series.name = ticker
+        return series
     except Exception:
         return None
 
@@ -64,6 +69,26 @@ class PortfolioRequest(BaseModel):
         le=10000,
         description="Number of Monte-Carlo portfolios for Efficient Frontier",
     )
+    
+    @field_validator('tickers')
+    @classmethod
+    def validate_tickers(cls, v):
+        """Validate tickers list."""
+        if not v:
+            raise ValueError("tickers list cannot be empty")
+        if not isinstance(v, list):
+            raise ValueError(f"tickers must be a list, got {type(v).__name__}")
+        if len(v) < 2:
+            raise ValueError("At least 2 tickers are required")
+        if len(v) > 10:
+            raise ValueError("Maximum 10 tickers allowed")
+        # Ensure all elements are strings
+        for i, ticker in enumerate(v):
+            if not isinstance(ticker, str):
+                raise ValueError(f"Ticker at index {i} must be a string, got {type(ticker).__name__}")
+            if not ticker.strip():
+                raise ValueError(f"Ticker at index {i} cannot be empty")
+        return [t.upper().strip() for t in v]
 
 
 # ── Endpoints ─────────────────────────────────────────────────────────────
