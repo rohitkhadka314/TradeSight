@@ -83,6 +83,13 @@ def clean_financial_data(
     df, date_column, price_column = standardize_column_names(df)
     df = df.copy()
     
+    # Step 0: Coerce non-numeric values (e.g. '-', 'N/A') in numeric columns to NaN
+    # so that the later fill step replaces them properly
+    numeric_cols = ['open', 'high', 'low', 'close', 'volume']
+    for col in numeric_cols:
+        if col in df.columns:
+            df[col] = pd.to_numeric(df[col], errors='coerce')
+    
     # Step 1: Ensure date column is datetime
     df[date_column] = pd.to_datetime(df[date_column])
     
