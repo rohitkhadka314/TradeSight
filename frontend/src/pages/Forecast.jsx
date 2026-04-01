@@ -1,9 +1,10 @@
 import React, { useEffect, useMemo, useState } from 'react'
-import { LineChart, BarChart3, Target, Activity, AlertCircle, Book, TrendingUp, Upload, PieChart } from 'lucide-react'
+import { LineChart, BarChart3, Target, Activity, AlertCircle, Book, TrendingUp, Upload, PieChart, Lock, Crown, Zap } from 'lucide-react'
 import { useNavigate } from 'react-router-dom'
 import DataUpload from '../components/DataUpload'
 import FeatureSelector from '../components/FeatureSelector'
 import ModelComparisonSelector from '../components/ModelComparisonSelector'
+import { useSubscription } from '../SubscriptionContext'
 
 const API_BASE = import.meta.env.VITE_API_BASE_URL || 'http://127.0.0.1:8000'
 
@@ -38,7 +39,8 @@ const LineSeries = ({ data, color = '#21cfa4', strokeWidth = 2, height = 180, pa
 
 export default function ForecastPage({ token, onLogout }) {
   const navigate = useNavigate()
-  const [ticker, setTicker] = useState('NEPSE')
+  const { canAccess, user: subUser } = useSubscription()
+  const [ticker, setTicker] = useState('')
   const [tickers, setTickers] = useState([])
   const [days, setDays] = useState(7)
   const [historical, setHistorical] = useState([])
@@ -72,6 +74,11 @@ export default function ForecastPage({ token, onLogout }) {
   const [expandedModels, setExpandedModels] = useState(false)
   const [baselineComparison, setBaselineComparison] = useState(null)
 
+  // Evaluation metrics state
+  const [evalResult, setEvalResult] = useState(null)
+  const [evalLoading, setEvalLoading] = useState(false)
+  const [evalError, setEvalError] = useState('')
+
   const resetMessages = () => {
     setError('')
     setMessage('')
@@ -87,9 +94,10 @@ export default function ForecastPage({ token, onLogout }) {
           },
         })
         const data = await res.json()
-        setTickers(data.tickers || [])
-        if (data.tickers && data.tickers.length > 0 && !data.tickers.includes('NEPSE')) {
-          setTicker(data.tickers[0])
+        const available = data.tickers || []
+        setTickers(available)
+        if (available.length > 0) {
+          setTicker(available[0])
         }
       } catch (err) {
         console.error('Failed to fetch tickers:', err)
@@ -321,53 +329,66 @@ export default function ForecastPage({ token, onLogout }) {
         </div>
 
         {/* Navigation Buttons */}
-        <div className="max-w-7xl mx-auto px-6 pb-4 flex space-x-3">
+        <div className="max-w-7xl mx-auto px-6 pb-4 flex flex-wrap gap-2">
+          {/* Normal tier */}
           <button
             onClick={() => navigate('/risk')}
-            className="flex items-center space-x-2 bg-[#0f0f12] border border-[#1f1f24] hover:border-[#1cd4a8]/50 px-4 py-2.5 rounded-lg transition-all text-gray-300 hover:text-[#1cd4a8] text-sm font-medium flex-1"
+            className="flex items-center space-x-2 bg-[#0f0f12] border border-[#1f1f24] hover:border-[#1cd4a8]/50 px-4 py-2.5 rounded-lg transition-all text-gray-300 hover:text-[#1cd4a8] text-sm font-medium"
           >
             <Activity className="w-4 h-4" />
             <span>Risk Analysis</span>
           </button>
           <button
-            onClick={() => navigate('/backtest')}
-            className="flex items-center space-x-2 bg-[#0f0f12] border border-[#1f1f24] hover:border-[#1cd4a8]/50 px-4 py-2.5 rounded-lg transition-all text-gray-300 hover:text-[#1cd4a8] text-sm font-medium flex-1"
-          >
-            <Target className="w-4 h-4" />
-            <span>Backtesting</span>
-          </button>
-          <button
             onClick={() => navigate('/articles')}
-            className="flex items-center space-x-2 bg-[#0f0f12] border border-[#1f1f24] hover:border-[#1cd4a8]/50 px-4 py-2.5 rounded-lg transition-all text-gray-300 hover:text-[#1cd4a8] text-sm font-medium flex-1"
+            className="flex items-center space-x-2 bg-[#0f0f12] border border-[#1f1f24] hover:border-[#1cd4a8]/50 px-4 py-2.5 rounded-lg transition-all text-gray-300 hover:text-[#1cd4a8] text-sm font-medium"
           >
             <Book className="w-4 h-4" />
             <span>Articles</span>
           </button>
           <button
             onClick={() => navigate('/trending')}
-            className="flex items-center space-x-2 bg-[#0f0f12] border border-[#1f1f24] hover:border-[#1cd4a8]/50 px-4 py-2.5 rounded-lg transition-all text-gray-300 hover:text-[#1cd4a8] text-sm font-medium flex-1"
+            className="flex items-center space-x-2 bg-[#0f0f12] border border-[#1f1f24] hover:border-[#1cd4a8]/50 px-4 py-2.5 rounded-lg transition-all text-gray-300 hover:text-[#1cd4a8] text-sm font-medium"
           >
             <TrendingUp className="w-4 h-4" />
             <span>Trending</span>
           </button>
+
+          {/* Pro tier */}
           <button
             onClick={() => navigate('/quantile')}
-            className="flex items-center space-x-2 bg-[#0f0f12] border border-[#1f1f24] hover:border-[#1cd4a8]/50 px-4 py-2.5 rounded-lg transition-all text-gray-300 hover:text-[#1cd4a8] text-sm font-medium flex-1"
+            className="flex items-center space-x-2 bg-[#0f0f12] border border-[#1f1f24] hover:border-[#7c3aed]/50 px-4 py-2.5 rounded-lg transition-all text-gray-300 hover:text-[#7c3aed] text-sm font-medium"
+            title={!canAccess('quantile') ? 'Pro feature – upgrade to access' : ''}
           >
             <TrendingUp className="w-4 h-4" />
             <span>Quantile Forecast</span>
+            {!canAccess('quantile') && <Lock className="w-3 h-3 text-[#7c3aed]" />}
           </button>
           <button
             id="portfolio-nav-btn"
             onClick={() => navigate('/portfolio')}
-            className="flex items-center space-x-2 bg-[#0f0f12] border border-[#1f1f24] hover:border-[#1cd4a8]/50 px-4 py-2.5 rounded-lg transition-all text-gray-300 hover:text-[#1cd4a8] text-sm font-medium flex-1"
+            className="flex items-center space-x-2 bg-[#0f0f12] border border-[#1f1f24] hover:border-[#7c3aed]/50 px-4 py-2.5 rounded-lg transition-all text-gray-300 hover:text-[#7c3aed] text-sm font-medium"
+            title={!canAccess('portfolio') ? 'Pro feature – upgrade to access' : ''}
           >
             <PieChart className="w-4 h-4" />
             <span>Portfolio</span>
+            {!canAccess('portfolio') && <Lock className="w-3 h-3 text-[#7c3aed]" />}
           </button>
+
+          {/* Premium tier */}
+          <button
+            onClick={() => navigate('/backtest')}
+            className="flex items-center space-x-2 bg-[#0f0f12] border border-[#1f1f24] hover:border-[#f59e0b]/50 px-4 py-2.5 rounded-lg transition-all text-gray-300 hover:text-[#f59e0b] text-sm font-medium"
+            title={!canAccess('backtest') ? 'Premium feature – upgrade to access' : ''}
+          >
+            <Target className="w-4 h-4" />
+            <span>Backtesting</span>
+            {!canAccess('backtest') && <Crown className="w-3 h-3 text-[#f59e0b]" />}
+          </button>
+
+          {/* Utilities */}
           <button
             onClick={() => setShowUpload(!showUpload)}
-            className={`flex items-center space-x-2 px-4 py-2.5 rounded-lg transition-all text-sm font-medium flex-1 ${
+            className={`flex items-center space-x-2 px-4 py-2.5 rounded-lg transition-all text-sm font-medium ${
               showUpload
                 ? 'bg-[#1cd4a8]/20 border border-[#1cd4a8] text-[#1cd4a8]'
                 : 'bg-[#0f0f12] border border-[#1f1f24] hover:border-[#1cd4a8]/50 text-gray-300 hover:text-[#1cd4a8]'
@@ -376,6 +397,22 @@ export default function ForecastPage({ token, onLogout }) {
             <Upload className="w-4 h-4" />
             <span>Upload Data</span>
           </button>
+
+          {/* Upgrade Plan CTA (hidden for premium users) */}
+          {subUser && subUser.subscription_tier !== 'premium' && (
+            <button
+              onClick={() => navigate('/pricing')}
+              className="flex items-center space-x-2 px-4 py-2.5 rounded-lg transition-all text-sm font-medium ml-auto"
+              style={{
+                background: 'linear-gradient(135deg, #7c3aed22, #f59e0b22)',
+                border: '1px solid #7c3aed55',
+                color: '#c4b5fd',
+              }}
+            >
+              <Zap className="w-3.5 h-3.5" />
+              <span>Upgrade Plan</span>
+            </button>
+          )}
         </div>
       </div>
 
@@ -698,20 +735,60 @@ export default function ForecastPage({ token, onLogout }) {
             />
           </div>
 
-          <button
-            type="submit"
-            disabled={loading}
-            className="w-full bg-gradient-to-r from-[#1cd4a8] to-[#15a67e] hover:from-[#15a67e] hover:to-[#1cd4a8] text-black font-bold py-3 rounded-lg transition-all disabled:opacity-50 disabled:cursor-not-allowed shadow-lg shadow-[#1cd4a8]/20"
-          >
-            {loading ? (
-              <span className="flex items-center justify-center">
-                <Activity className="w-5 h-5 mr-2 animate-spin" />
-                Loading...
-              </span>
-            ) : (
-              'Get Forecast'
-            )}
-          </button>
+          <div className="flex gap-3">
+            <button
+              type="submit"
+              disabled={loading}
+              className="flex-1 bg-gradient-to-r from-[#1cd4a8] to-[#15a67e] hover:from-[#15a67e] hover:to-[#1cd4a8] text-black font-bold py-3 rounded-lg transition-all disabled:opacity-50 disabled:cursor-not-allowed shadow-lg shadow-[#1cd4a8]/20"
+            >
+              {loading ? (
+                <span className="flex items-center justify-center">
+                  <Activity className="w-5 h-5 mr-2 animate-spin" />
+                  Loading...
+                </span>
+              ) : (
+                'Get Forecast'
+              )}
+            </button>
+            <button
+              type="button"
+              disabled={evalLoading || !ticker}
+              onClick={async () => {
+                setEvalLoading(true)
+                setEvalError('')
+                setEvalResult(null)
+                try {
+                  const res = await fetch(
+                    `${API_BASE}/forecast/evaluate?ticker=${ticker}&test_days=${days}`,
+                    { headers: { Authorization: `Bearer ${token}` } }
+                  )
+                  const data = await res.json()
+                  if (res.ok) {
+                    setEvalResult(data)
+                  } else {
+                    setEvalError(data.detail || 'Evaluation failed')
+                  }
+                } catch (err) {
+                  setEvalError(`Error: ${err.message}`)
+                } finally {
+                  setEvalLoading(false)
+                }
+              }}
+              className="flex-1 bg-[#0f0f12] border border-[#1f1f24] hover:border-[#1cd4a8]/50 text-gray-300 hover:text-[#1cd4a8] font-bold py-3 rounded-lg transition-all disabled:opacity-50 disabled:cursor-not-allowed"
+            >
+              {evalLoading ? (
+                <span className="flex items-center justify-center">
+                  <Activity className="w-5 h-5 mr-2 animate-spin" />
+                  Evaluating…
+                </span>
+              ) : (
+                'Evaluate Accuracy'
+              )}
+            </button>
+          </div>
+          <p className="text-xs text-gray-500 mt-1.5">
+            "Evaluate Accuracy" trains on all data except the last {days} days, forecasts them, and compares against actuals.
+          </p>
           {message && (
             <div className="mt-4 bg-green-500/10 border border-green-500/20 text-green-400 px-4 py-3 rounded-lg">
               {message}
@@ -1001,6 +1078,119 @@ export default function ForecastPage({ token, onLogout }) {
                   </p>
                 </div>
               )}
+            </div>
+          </div>
+        )}
+
+        {/* ─── Evaluation Metrics Display ─── */}
+        {evalError && (
+          <div className="bg-red-500/10 border border-red-500/20 text-red-400 px-4 py-3 rounded-lg mb-6 flex items-start">
+            <AlertCircle className="w-5 h-5 mr-2 flex-shrink-0 mt-0.5" />
+            <span>{evalError}</span>
+          </div>
+        )}
+
+        {evalResult && !evalLoading && (
+          <div className="bg-[#0f0f12] border border-[#1f1f24] rounded-xl p-6 mb-6">
+            <h3 className="text-xl font-bold text-white mb-1 flex items-center">
+              <Activity className="w-5 h-5 mr-2 text-[#1cd4a8]" />
+              Model Evaluation — {evalResult.ticker}
+            </h3>
+            <p className="text-xs text-gray-400 mb-5">
+              Trained on {evalResult.train_size} rows · Tested on {evalResult.test_size} held-out days
+            </p>
+
+            {/* Metric cards */}
+            <div className="grid grid-cols-1 md:grid-cols-3 gap-4 mb-6">
+              <div className="bg-[#0a0a0f] border border-[#1f1f24] rounded-xl p-5 text-center">
+                <p className="text-xs text-gray-400 mb-1">MAE</p>
+                <p className="text-3xl font-bold text-[#1cd4a8]">{evalResult.mae}</p>
+                <p className="text-xs text-gray-500 mt-1">Mean Absolute Error</p>
+              </div>
+              <div className="bg-[#0a0a0f] border border-[#1f1f24] rounded-xl p-5 text-center">
+                <p className="text-xs text-gray-400 mb-1">RMSE</p>
+                <p className="text-3xl font-bold text-yellow-400">{evalResult.rmse}</p>
+                <p className="text-xs text-gray-500 mt-1">Root Mean Squared Error</p>
+              </div>
+              <div className="bg-[#0a0a0f] border border-[#1f1f24] rounded-xl p-5 text-center">
+                <p className="text-xs text-gray-400 mb-1">MAPE</p>
+                <p className="text-3xl font-bold text-purple-400">
+                  {evalResult.mape != null ? `${evalResult.mape}%` : 'N/A'}
+                </p>
+                <p className="text-xs text-gray-500 mt-1">Mean Absolute % Error</p>
+              </div>
+            </div>
+
+            {/* Per-day error bar chart */}
+            <p className="text-xs text-gray-400 mb-2">Absolute Error per Day</p>
+            <div className="flex items-end space-x-0.5 h-20 mb-1">
+              {evalResult.per_day.map((d, i) => {
+                const maxErr = Math.max(...evalResult.per_day.map(x => x.error))
+                const height = maxErr > 0 ? (d.error / maxErr) * 100 : 0
+                const col =
+                  d.error <= evalResult.mae * 0.5
+                    ? 'bg-green-500'
+                    : d.error <= evalResult.mae * 1.5
+                    ? 'bg-yellow-400'
+                    : 'bg-red-500'
+                return (
+                  <div
+                    key={i}
+                    title={`${d.date}: err = ${d.error.toFixed(2)}`}
+                    className={`flex-1 ${col} rounded-t transition-all`}
+                    style={{ height: `${Math.max(height, 3)}%` }}
+                  />
+                )
+              })}
+            </div>
+            <div className="flex justify-between text-xs text-gray-500 mb-4">
+              <span>Day 1</span>
+              <span>Day {evalResult.per_day.length}</span>
+            </div>
+
+            {/* Per-day table */}
+            <div className="overflow-x-auto max-h-64 overflow-y-auto">
+              <table className="w-full text-sm">
+                <thead className="sticky top-0 bg-[#0f0f12]">
+                  <tr className="border-b border-[#1f1f24] text-gray-400 text-left">
+                    <th className="pb-2 pr-3">#</th>
+                    <th className="pb-2 pr-3">Date</th>
+                    <th className="pb-2 pr-3">Actual</th>
+                    <th className="pb-2 pr-3">Predicted</th>
+                    <th className="pb-2 pr-3">Error</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {evalResult.per_day.map((d, i) => {
+                    const pctErr = d.actual !== 0 ? ((d.error / Math.abs(d.actual)) * 100).toFixed(2) : '—'
+                    const errCol =
+                      d.error <= evalResult.mae * 0.5
+                        ? 'text-green-400'
+                        : d.error <= evalResult.mae * 1.5
+                        ? 'text-yellow-400'
+                        : 'text-red-400'
+                    return (
+                      <tr key={i} className="border-b border-[#1f1f24]/40 hover:bg-[#0a0a0f]/60">
+                        <td className="py-1.5 pr-3 text-gray-500">{i + 1}</td>
+                        <td className="py-1.5 pr-3 text-white font-mono text-xs">{d.date}</td>
+                        <td className="py-1.5 pr-3 text-white">{d.actual.toFixed(2)}</td>
+                        <td className="py-1.5 pr-3 text-[#1cd4a8]">{d.predicted.toFixed(2)}</td>
+                        <td className={`py-1.5 pr-3 font-mono ${errCol}`}>
+                          {d.error.toFixed(2)}{' '}
+                          <span className="text-gray-500 text-xs">({pctErr}%)</span>
+                        </td>
+                      </tr>
+                    )
+                  })}
+                </tbody>
+              </table>
+            </div>
+
+            {/* Legend */}
+            <div className="mt-3 pt-3 border-t border-[#1f1f24] flex flex-wrap gap-4 text-xs text-gray-400">
+              <span className="flex items-center gap-1"><span className="w-2.5 h-2.5 rounded-sm bg-green-500 inline-block" /> ≤ 0.5× MAE</span>
+              <span className="flex items-center gap-1"><span className="w-2.5 h-2.5 rounded-sm bg-yellow-400 inline-block" /> ≤ 1.5× MAE</span>
+              <span className="flex items-center gap-1"><span className="w-2.5 h-2.5 rounded-sm bg-red-500 inline-block" /> &gt; 1.5× MAE</span>
             </div>
           </div>
         )}

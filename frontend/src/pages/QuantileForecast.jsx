@@ -6,7 +6,7 @@ const API_BASE = import.meta.env.VITE_API_BASE_URL || 'http://127.0.0.1:8000'
 
 export default function QuantileForecast({ token }) {
     const navigate = useNavigate()
-    const [ticker, setTicker] = useState('NEPSE')
+    const [ticker, setTicker] = useState('')
     const [tickers, setTickers] = useState([])
     const [horizon, setHorizon] = useState(7)
     const [loading, setLoading] = useState(false)
@@ -25,7 +25,9 @@ export default function QuantileForecast({ token }) {
                     headers: { Authorization: `Bearer ${token}` },
                 })
                 const data = await res.json()
-                setTickers(data.tickers || [])
+                const available = data.tickers || []
+                setTickers(available)
+                if (available.length > 0) setTicker(available[0])
             } catch (err) {
                 console.error('Failed to fetch tickers:', err)
             }

@@ -22,9 +22,14 @@ class UserOut(BaseModel):
     username: str
     email: EmailStr
     created_at: datetime
+    subscription_tier: str = "normal"
 
     class Config:
         from_attributes = True
+
+
+class UpdateSubscriptionRequest(BaseModel):
+    tier: str = Field(..., description="Subscription tier: normal | pro | premium")
 
 
 class Token(BaseModel):
@@ -219,3 +224,26 @@ class UploadBacktestRequest(BaseModel):
     use_rsi: bool = Field(True, description="Use RSI strategy")
     use_macd: bool = Field(False, description="Use MACD strategy")
     use_bb: bool = Field(False, description="Use Bollinger Bands strategy")
+
+
+# ---------------------------------------------------------------------------
+# Evaluation metrics (train/test split)
+# ---------------------------------------------------------------------------
+
+class EvaluationDayDetail(BaseModel):
+    """Per-day comparison between actual and predicted price."""
+    date: str
+    actual: float
+    predicted: float
+    error: float  # absolute error
+
+
+class EvaluationResponse(BaseModel):
+    """Response from the /evaluate endpoint."""
+    ticker: str
+    train_size: int          # number of rows used for training
+    test_size: int           # number of rows in the held-out test set
+    mae: float               # Mean Absolute Error
+    rmse: float              # Root Mean Squared Error
+    mape: Optional[float]    # Mean Absolute Percentage Error (None if actuals contain zeros)
+    per_day: list[EvaluationDayDetail]

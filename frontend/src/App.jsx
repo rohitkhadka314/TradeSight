@@ -1,6 +1,9 @@
-import { useState } from 'react'
+import { useState, useEffect } from 'react'
 import { BrowserRouter as Router, Routes, Route, Navigate } from 'react-router-dom'
 import { GoogleOAuthProvider } from '@react-oauth/google'
+import { SubscriptionProvider } from './SubscriptionContext'
+import SubscriptionGuard from './components/SubscriptionGuard'
+
 import AuthPages from './pages/Auth'
 import ForecastPage from './pages/Forecast'
 import Landing from './pages/Landing'
@@ -10,6 +13,8 @@ import Backtesting from './pages/Backtesting'
 import Trending from './pages/Trending'
 import QuantileForecast from './pages/QuantileForecast'
 import Portfolio from './pages/Portfolio'
+import Pricing from './pages/Pricing'
+
 import './App.css'
 
 function App() {
@@ -28,84 +33,72 @@ function App() {
     handleAuthenticated('')
   }
 
+  // Helper: redirect to /auth if not logged in
+  const withAuth = (element) =>
+    token ? element : <Navigate to="/auth" />
+
   return (
     <GoogleOAuthProvider clientId={import.meta.env.VITE_GOOGLE_CLIENT_ID}>
-      <Router>
-        <Routes>
-          <Route path="/" element={<Landing />} />
-          <Route path="/auth" element={<AuthPages onAuthenticated={handleAuthenticated} />} />
-          <Route
-            path="/forecast"
-            element={
-              token ? (
-                <ForecastPage token={token} onLogout={handleLogout} />
-              ) : (
-                <Navigate to="/auth" />
-              )
-            }
-          />
-          <Route
-            path="/risk"
-            element={
-              token ? (
-                <RiskAnalysis token={token} />
-              ) : (
-                <Navigate to="/auth" />
-              )
-            }
-          />
-          <Route
-            path="/articles"
-            element={
-              token ? (
-                <Articles />
-              ) : (
-                <Navigate to="/auth" />
-              )
-            }
-          />
-          <Route
-            path="/backtest"
-            element={
-              token ? (
-                <Backtesting token={token} />
-              ) : (
-                <Navigate to="/auth" />
-              )
-            }
-          />
-          <Route
-            path="/trending"
-            element={
-              token ? (
-                <Trending token={token} />
-              ) : (
-                <Navigate to="/auth" />
-              )
-            }
-          />
-          <Route
-            path="/quantile"
-            element={
-              token ? (
-                <QuantileForecast token={token} />
-              ) : (
-                <Navigate to="/auth" />
-              )
-            }
-          />
-          <Route
-            path="/portfolio"
-            element={
-              token ? (
-                <Portfolio token={token} />
-              ) : (
-                <Navigate to="/auth" />
-              )
-            }
-          />
-        </Routes>
-      </Router>
+      <SubscriptionProvider>
+        <Router>
+          <Routes>
+            {/* Public */}
+            <Route path="/" element={<Landing />} />
+            <Route path="/auth" element={<AuthPages onAuthenticated={handleAuthenticated} />} />
+
+            {/* Normal tier */}
+            <Route path="/forecast"  element={withAuth(<ForecastPage token={token} onLogout={handleLogout} />)} />
+            <Route path="/risk"      element={withAuth(<RiskAnalysis token={token} />)} />
+            <Route path="/articles"  element={withAuth(<Articles />)} />
+            <Route path="/trending"  element={withAuth(<Trending token={token} />)} />
+
+            {/* Pro tier — Quantile Forecast */}
+            <Route
+              path="/quantile"
+              element={withAuth(
+                <SubscriptionGuard
+                  requiredTier="pro"
+                  featureKey="quantile"
+                  featureName="Quantile Forecasting"
+                >
+                  <QuantileForecast token={token} />
+                </SubscriptionGuard>
+              )}
+            />
+
+            {/* Pro tier — Portfolio */}
+            <Route
+              path="/portfolio"
+              element={withAuth(
+                <SubscriptionGuard
+                  requiredTier="pro"
+                  featureKey="portfolio"
+                  featureName="Portfolio Analytics"
+                >
+                  <Portfolio token={token} />
+                </SubscriptionGuard>
+              )}
+            />
+
+            {/* Premium tier — Backtesting */}
+            <Route
+              path="/backtest"
+              element={withAuth(
+                <SubscriptionGuard
+                  requiredTier="premium"
+                  featureKey="backtest"
+                  featureName="Strategy Backtesting"
+                >
+                  <Backtesting token={token} />
+                </SubscriptionGuard>
+              )}
+            />
+
+            {/* Pricing */}
+            <Route path="/pricing" element={withAuth(<Pricing />)} />
+          </Routes>
+        </Router>
+      </SubscriptionProvider>
     </GoogleOAuthProvider>
   )
 }

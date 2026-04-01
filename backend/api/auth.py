@@ -15,6 +15,7 @@ from passlib.context import CryptContext
 from sqlalchemy.orm import Session
 
 from backend import schemas
+from backend.schemas import UpdateSubscriptionRequest
 from backend.database import get_db
 from backend.models import User
 
@@ -303,4 +304,30 @@ def reset_password(
     db.commit()
     
     return {"message": "Password reset successfully"}
+
+
+VALID_TIERS = {"normal", "pro", "premium"}
+
+
+@router.patch("/subscription", response_model=schemas.UserOut)
+def update_subscription(
+    payload: UpdateSubscriptionRequest,
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    """
+    Update the current user's subscription tier.
+    Accepted values: normal | pro | premium.
+    """
+    if payload.tier not in VALID_TIERS:
+        raise HTTPException(
+            status_code=400,
+            detail=f"Invalid tier '{payload.tier}'. Must be one of: {', '.join(sorted(VALID_TIERS))}",
+        )
+
+    current_user.subscription_tier = payload.tier
+    db.commit()
+    db.refresh(current_user)
+    return current_user
+
 

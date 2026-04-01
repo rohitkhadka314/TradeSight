@@ -36,11 +36,17 @@ DATA_DIR = Path(__file__).resolve().parent.parent / "data"
 
 load_dotenv()
 
+# Tickers to exclude from the available list
+EXCLUDED_TICKERS = {"NEPSE"}
+
 def get_available_tickers() -> List[str]:
-    """Get list of available ticker CSV files."""
+    """Get list of available ticker CSV files, excluding index-level tickers."""
     if not DATA_DIR.exists():
         return []
-    csv_files = sorted([f.stem for f in DATA_DIR.glob("*.csv")])
+    csv_files = sorted([
+        f.stem for f in DATA_DIR.glob("*.csv")
+        if f.stem not in EXCLUDED_TICKERS
+    ])
     return csv_files
 
 
@@ -445,6 +451,117 @@ def forecast(
         selected_features=selected_features if use_price_action else None,
         baseline_comparison=baseline_comparison,
     )
+
+
+@router.get("/evaluate", response_model=schemas.EvaluationResponse)
+def evaluate_forecast(
+    ticker: str = Query("NABIL", description="Stock ticker symbol"),
+    test_days: int = Query(30, ge=7, le=90, description="Number of most-recent days to use as test set"),
+    current_user=Depends(get_current_user),
+):
+    """
+    Evaluate TimeGPT forecast quality using a temporal train/test split.
+
+    - Trains on all data EXCEPT the last `test_days` rows.
+    - Generates a forecast for exactly `test_days` steps.
+    - Compares forecast against the held-out actuals.
+    - Returns MAE, RMSE, MAPE, and per-day detail.
+    """
+    import math
+
+    available_tickers = get_available_tickers()
+    if ticker not in available_tickers:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail=f"Invalid ticker '{ticker}'. Available: {', '.join(available_tickers)}",
+        )
+
+    try:
+        history = load_history(ticker, include_ohlcv=False)
+    except (FileNotFoundError, ValueError) as exc:
+        raise HTTPException(status_code=status.HTTP_500_INTERNAL_SERVER_ERROR, detail=str(exc)) from exc
+
+    if len(history) < test_days + 30:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail=f"Not enough data. Need at least {test_days + 30} rows, got {len(history)}.",
+        )
+
+    # ── Temporal split ──────────────────────────────────────────────────────
+    train_df = history.iloc[:-test_days].copy()
+    test_df  = history.iloc[-test_days:].copy()
+
+    # Prepare Nixtla format on train only
+    df_nixtla = prepare_nixtla_format(
+        train_df, ticker=ticker, date_column="date", price_column="close"
+    )
+
+    if not validate_cleaned_data(df_nixtla):
+        raise HTTPException(
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            detail="Train data validation failed.",
+        )
+
+    # ── Forecast on held-out horizon ────────────────────────────────────────
+    try:
+        client = get_timegpt_client()
+        fcst = client.forecast(df_nixtla, h=test_days, freq="D")
+    except HTTPException:
+        raise
+    except Exception as exc:
+        raise HTTPException(
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            detail=f"Forecast during evaluation failed: {exc}",
+        ) from exc
+
+    if "TimeGPT" not in fcst.columns:
+        raise HTTPException(
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            detail="Forecast response missing TimeGPT column.",
+        )
+
+    forecasted_values = fcst["TimeGPT"].values
+    actual_values     = test_df["close"].values
+
+    # Align lengths (in case of calendar-gap differences)
+    n = min(len(forecasted_values), len(actual_values))
+    forecasted_values = forecasted_values[:n]
+    actual_values     = actual_values[:n]
+
+    # ── Metrics ─────────────────────────────────────────────────────────────
+    errors      = actual_values - forecasted_values
+    abs_errors  = abs(errors)
+    sq_errors   = errors ** 2
+    mae  = float(abs_errors.mean())
+    rmse = float(math.sqrt(sq_errors.mean()))
+    # MAPE – protect against zero actuals
+    nonzero_mask = actual_values != 0
+    mape = float(
+        (abs_errors[nonzero_mask] / abs(actual_values[nonzero_mask])).mean() * 100
+    ) if nonzero_mask.any() else None
+
+    # ── Per-day detail ───────────────────────────────────────────────────────
+    test_dates = test_df["date"].values
+    per_day = [
+        schemas.EvaluationDayDetail(
+            date=str(test_dates[i])[:10],
+            actual=float(actual_values[i]),
+            predicted=float(forecasted_values[i]),
+            error=float(abs_errors[i]),
+        )
+        for i in range(n)
+    ]
+
+    return schemas.EvaluationResponse(
+        ticker=ticker,
+        train_size=len(train_df),
+        test_size=n,
+        mae=round(mae, 4),
+        rmse=round(rmse, 4),
+        mape=round(mape, 4) if mape is not None else None,
+        per_day=per_day,
+    )
+
 
 @router.get("/trending")
 def get_trending_stocks(

@@ -18,4 +18,5 @@ class User(Base):
     created_at = Column(DateTime, default=datetime.utcnow, nullable=False)
     reset_code = Column(String(6), nullable=True)  # 6-digit reset code
     reset_code_expiry = Column(DateTime, nullable=True)  # Expiry time for reset code
+    subscription_tier = Column(String(20), nullable=False, default="normal")  # normal | pro | premium
 
