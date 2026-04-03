@@ -11,12 +11,12 @@ from sqlalchemy.orm import sessionmaker
 # Use env var for flexibility; falls back to local SQLite for dev.
 DATABASE_URL = os.getenv(
     "DATABASE_URL",
-    "sqlite:///./foresight.db",
+    "sqlite:///./tradesight.db",
 )
 
 # If DATABASE_URL is not explicitly set and env var isn't set, use SQLite
 if not os.getenv("DATABASE_URL"):
-    DATABASE_URL = "sqlite:///./foresight.db"
+    DATABASE_URL = "sqlite:///./tradesight.db"
 
 # If using SQLite, we need connect_args; otherwise None.
 connect_args = {"check_same_thread": False} if DATABASE_URL.startswith("sqlite") else {}
@@ -31,7 +31,7 @@ try:
         pass
 except Exception as e:
     # print(f"Failed to connect to {DATABASE_URL}, falling back to SQLite")
-    DATABASE_URL = "sqlite:///./foresight.db"
+    DATABASE_URL = "sqlite:///./tradesight.db"
     connect_args = {"check_same_thread": False}
     engine = create_engine(DATABASE_URL, connect_args=connect_args, echo=False)
 

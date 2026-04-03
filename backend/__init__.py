@@ -1,4 +1,4 @@
 """
-ForeSight Backend Package
+TradeSight Backend Package
 """
 

@@ -287,9 +287,9 @@ When price breaks through resistance, that level often becomes new support (and 
         content: `Candlestick patterns are the foundation of price action trading, revealing market psychology and potential reversals through the arrangement of open, high, low, and close prices.
 
 **What You\'ll Learn:**
-This article explores the six major candlestick patterns and how they\'re calculated, detected, and used in ForeSight\'s price action analysis.
+This article explores the six major candlestick patterns and how they\'re calculated, detected, and used in TradeSight\'s price action analysis.
 
-**The Six Patterns in ForeSight:**
+**The Six Patterns in TradeSight:**
 
 **1. DOJI Pattern**
 Definition: A candlestick where the open and close prices are virtually identical
@@ -386,7 +386,7 @@ Trading Application:
 - Shows loss of momentum
 - Confirm with volume on third candle
 
-**How to Use These in ForeSight:**
+**How to Use These in TradeSight:**
 
 1. **Enable Candlestick Patterns**: Check "Candlestick Patterns" in Feature Selector
 2. **Interpret the Values**: Value > 0 = Bullish Pattern, Value < 0 = Bearish Pattern
@@ -499,7 +499,7 @@ Reliability: 70-80% (very reliable when combined with price action)
 - Daily RSI overbought + hourly RSI oversold = strong buy signal
 - Use multiple timeframes for confluence
 
-**How to Use RSI in ForeSight:**
+**How to Use RSI in TradeSight:**
 
 1. **Enable Momentum Indicators**: Check this in Feature Selector
 2. **Read the RSI Value**: Latest RSI value shown in features
@@ -650,7 +650,7 @@ Histogram Sign Change:
 - MACD makes higher high/low in line with trend
 - Indicates trend continuation, not reversal
 
-**How to Use MACD in ForeSight:**
+**How to Use MACD in TradeSight:**
 
 1. **Enable Momentum Indicators**: Check in Feature Selector
 2. **Monitor MACD Values**: Latest MACD line, signal line, histogram values
@@ -696,7 +696,7 @@ Less Reliable:
 - Volume confirmation strengthens MACD signals
 - Consider the overall trend context
 
-**Integration with ForeSight:**
+**Integration with TradeSight:**
 - Use MACD with candlestick patterns
 - Combine MACD signals with support/resistance
 - MACD divergence at key levels = strongest signal
@@ -867,7 +867,7 @@ ATR % = (ATR / Current Price) × 100
 - Trade bounces between bands
 - Exit on breakout
 
-**How to Use These in ForeSight:**
+**How to Use These in TradeSight:**
 
 1. **Enable Volatility Indicators**: Check in Feature Selector
 2. **Read ATR % Value**: Understand current volatility level

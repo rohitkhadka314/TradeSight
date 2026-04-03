@@ -1,4 +1,4 @@
 """
-API routes for ForeSight backend
+API routes for TradeSight backend
 """
 

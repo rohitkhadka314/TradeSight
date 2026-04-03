@@ -1,11 +1,11 @@
-# ForeSight - Stock Market Prediction Platform
+# TradeSight - Stock Market Prediction Platform
 
-ForeSight is a full-stack application for stock market prediction and analysis, featuring a React frontend and Python backend with ML capabilities.
+TradeSight is a full-stack application for stock market prediction and analysis, featuring a React frontend and Python backend with ML capabilities.
 
 ## Project Structure
 
 ```
-ForeSight/
+TradeSight/
 ├── frontend/          # React + Vite frontend
 ├── backend/           # Python backend with ML models
 ├── notebooks/         # Jupyter notebooks for analysis

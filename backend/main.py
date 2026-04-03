@@ -21,9 +21,9 @@ def init_db():
         Base.metadata.create_all(bind=engine)
     except Exception as e:
         print(f"Warning: Could not create database tables: {e}")
-        print("Using default SQLite database at ./foresight.db")
+        print("Using default SQLite database at ./tradesight.db")
 
-app = FastAPI(title="ForeSight API", version="1.0.0")
+app = FastAPI(title="TradeSight API", version="1.0.0")
 
 @app.on_event("startup")
 def startup():

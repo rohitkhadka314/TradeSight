@@ -137,7 +137,7 @@ export default function Pricing() {
           WebkitBackgroundClip: 'text', WebkitTextFillColor: 'transparent',
           marginBottom: '1rem', lineHeight: 1.2,
         }}>
-          Choose Your ForeSight Plan
+          Choose Your TradeSight Plan
         </h1>
         <p style={{ color: '#6b7280', fontSize: '1.05rem', lineHeight: 1.7 }}>
           Start free and upgrade as you grow. Unlock advanced forecasting tools,

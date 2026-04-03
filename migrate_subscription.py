@@ -1,6 +1,6 @@
 import sqlite3
 
-conn = sqlite3.connect('foresight.db')
+conn = sqlite3.connect('tradesight.db')
 cur = conn.cursor()
 
 cols = [row[1] for row in cur.execute('PRAGMA table_info(users)').fetchall()]

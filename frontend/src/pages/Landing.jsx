@@ -12,7 +12,7 @@ const Landing = () => {
             <div className="h-10 w-10 rounded-full bg-gradient-to-br from-[#1cd4a8] to-[#17a589] flex items-center justify-center shadow-lg shadow-[#1cd4a8]/30">
               <LineChart className="h-5 w-5 text-white" strokeWidth={2.5} />
             </div>
-            <span className="text-white text-xl font-bold tracking-tight">ForeSight</span>
+            <span className="text-white text-xl font-bold tracking-tight">TradeSight</span>
           </div>
           <div className="flex items-center space-x-4">
             <Link
@@ -65,7 +65,7 @@ const Landing = () => {
       {/* Features Section */}
       <section className="px-8 py-20 bg-[#111115]/50 border-y border-[#1c1c20]">
         <div className="max-w-6xl mx-auto">
-          <h2 className="text-3xl font-bold text-white text-center mb-16">Why Choose ForeSight?</h2>
+          <h2 className="text-3xl font-bold text-white text-center mb-16">Why Choose TradeSight?</h2>
           <div className="grid md:grid-cols-3 gap-8">
             <div className="bg-[#111115] border border-[#1c1c20] rounded-xl p-8 hover:border-[#1cd4a8]/50 transition group">
               <div className="h-12 w-12 rounded-lg bg-gradient-to-br from-[#1cd4a8] to-[#17a589] flex items-center justify-center mb-4 group-hover:shadow-lg group-hover:shadow-[#1cd4a8]/40 transition">
@@ -152,7 +152,7 @@ const Landing = () => {
         <div className="max-w-4xl mx-auto text-center">
           <h2 className="text-3xl font-bold text-white mb-6">Ready to Forecast Like a Pro?</h2>
           <p className="text-gray-400 text-lg mb-8">
-            Join thousands of investors using ForeSight to make smarter decisions in the NEPSE market.
+            Join thousands of investors using TradeSight to make smarter decisions in the NEPSE market.
           </p>
           <Link
             to="/auth"
@@ -166,7 +166,7 @@ const Landing = () => {
       {/* Footer */}
       <footer className="border-t border-[#1c1c20] px-8 py-8 bg-[#111115]/50">
         <div className="max-w-6xl mx-auto text-center text-gray-500 text-sm">
-          <p>© 2024 ForeSight. Advanced Forecasting for NEPSE Market. All rights reserved.</p>
+          <p>© 2024 TradeSight. Advanced Forecasting for NEPSE Market. All rights reserved.</p>
         </div>
       </footer>
     </div>
