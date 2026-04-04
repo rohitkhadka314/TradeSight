@@ -120,6 +120,58 @@ export default function Pricing() {
         )}
       </div>
 
+      {/* Tier Status Banner */}
+      {currentTier === 'pro' && (
+        <div style={{
+          maxWidth: '1100px', margin: '0 auto 1.5rem',
+          background: 'rgba(124,58,237,0.08)',
+          border: '1px solid rgba(124,58,237,0.35)',
+          borderRadius: '0.85rem',
+          padding: '0.75rem 1.25rem',
+          display: 'flex', alignItems: 'center', justifyContent: 'space-between',
+          gap: '1rem', flexWrap: 'wrap',
+        }}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: '0.6rem' }}>
+            <Zap size={15} style={{ color: '#7c3aed', flexShrink: 0 }} />
+            <span style={{ color: '#c4b5fd', fontSize: '0.875rem', fontWeight: 500 }}>
+              You're on <strong style={{ color: '#a78bfa' }}>Pro</strong> — want to unlock Backtesting &amp; Model Evaluation?
+            </span>
+          </div>
+          <button
+            onClick={() => {
+              const card = document.getElementById('plan-premium')
+              if (card) card.scrollIntoView({ behavior: 'smooth', block: 'center' })
+            }}
+            style={{
+              background: 'rgba(124,58,237,0.2)', border: '1px solid rgba(124,58,237,0.5)',
+              borderRadius: '0.5rem', padding: '0.35rem 0.9rem',
+              color: '#a78bfa', fontSize: '0.78rem', fontWeight: 600,
+              cursor: 'pointer', whiteSpace: 'nowrap', transition: 'background 0.2s',
+            }}
+            onMouseEnter={e => e.currentTarget.style.background = 'rgba(124,58,237,0.35)'}
+            onMouseLeave={e => e.currentTarget.style.background = 'rgba(124,58,237,0.2)'}
+          >
+            See Premium ↓
+          </button>
+        </div>
+      )}
+
+      {currentTier === 'premium' && (
+        <div style={{
+          maxWidth: '1100px', margin: '0 auto 1.5rem',
+          background: 'rgba(245,158,11,0.07)',
+          border: '1px solid rgba(245,158,11,0.3)',
+          borderRadius: '0.85rem',
+          padding: '0.75rem 1.25rem',
+          display: 'flex', alignItems: 'center', gap: '0.6rem',
+        }}>
+          <Crown size={15} style={{ color: '#f59e0b', flexShrink: 0 }} />
+          <span style={{ color: '#fcd34d', fontSize: '0.875rem', fontWeight: 500 }}>
+            You are on <strong style={{ color: '#fbbf24' }}>Premium</strong> — you have full access to all features.
+          </span>
+        </div>
+      )}
+
       {/* Hero */}
       <div style={{ textAlign: 'center', maxWidth: '680px', margin: '0 auto 4rem', padding: '2rem 0 0' }}>
         <div style={{
@@ -174,6 +226,7 @@ export default function Pricing() {
           return (
             <div
               key={plan.key}
+              id={`plan-${plan.key}`}
               style={{
                 background: isActive
                   ? `linear-gradient(160deg, ${plan.color}12, #111115)`

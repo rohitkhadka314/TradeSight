@@ -40,6 +40,13 @@ const LineSeries = ({ data, color = '#21cfa4', strokeWidth = 2, height = 180, pa
 export default function ForecastPage({ token, onLogout }) {
   const navigate = useNavigate()
   const { canAccess, user: subUser } = useSubscription()
+  
+  // Debug: Log subscription info
+  useEffect(() => {
+    console.log('DEBUG: subUser:', subUser)
+    console.log('DEBUG: subscription_tier:', subUser?.subscription_tier)
+  }, [subUser])
+  
   const [ticker, setTicker] = useState('')
   const [tickers, setTickers] = useState([])
   const [days, setDays] = useState(7)

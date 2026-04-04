@@ -166,7 +166,7 @@ const Landing = () => {
       {/* Footer */}
       <footer className="border-t border-[#1c1c20] px-8 py-8 bg-[#111115]/50">
         <div className="max-w-6xl mx-auto text-center text-gray-500 text-sm">
-          <p>© 2024 TradeSight. Advanced Forecasting for NEPSE Market. All rights reserved.</p>
+          <p>© 2026 TradeSight. Advanced Forecasting for NEPSE Market. All rights reserved.</p>
         </div>
       </footer>
     </div>

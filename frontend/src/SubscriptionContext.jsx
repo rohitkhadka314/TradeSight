@@ -24,18 +24,26 @@ export function SubscriptionProvider({ children }) {
 
   const refreshUser = useCallback(async () => {
     const token = localStorage.getItem('token')
-    if (!token) { setUser(null); setLoading(false); return }
+    if (!token) { 
+      console.log('DEBUG: No token found in localStorage')
+      setUser(null)
+      setLoading(false)
+      return 
+    }
     try {
       const res = await fetch(`${API_BASE}/auth/me`, {
         headers: { Authorization: `Bearer ${token}` },
       })
       if (res.ok) {
         const data = await res.json()
+        console.log('DEBUG: User data from /auth/me:', data)
         setUser(data)
       } else {
+        console.log('DEBUG: /auth/me failed with status:', res.status)
         setUser(null)
       }
-    } catch {
+    } catch (err) {
+      console.log('DEBUG: /auth/me error:', err)
       setUser(null)
     } finally {
       setLoading(false)
