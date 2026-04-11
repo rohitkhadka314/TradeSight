@@ -274,6 +274,20 @@ export default function AuthPages({ onAuthenticated }) {
             </h1>
 
             <form onSubmit={handleSubmit} className="w-full space-y-6">
+              {!isSignup && (
+                <div className="space-y-2">
+                  <label className="text-sm text-gray-300">Username or Email</label>
+                  <input
+                    type="text"
+                    value={email}
+                    onChange={(e) => setEmail(e.target.value)}
+                    placeholder="Enter your username or email"
+                    className="w-full rounded-lg bg-[#0f0f12] border border-[#1f1f24] text-white placeholder-gray-500 px-4 py-3 focus:border-[#1cd4a8] focus:outline-none transition"
+                    required
+                  />
+                </div>
+              )}
+
               {isSignup && (
                 <div className="space-y-2">
                   <label className="text-sm text-gray-300">Username</label>
@@ -288,17 +302,19 @@ export default function AuthPages({ onAuthenticated }) {
                 </div>
               )}
 
-              <div className="space-y-2">
-                <label className="text-sm text-gray-300">Email Address</label>
-                <input
-                  type="email"
-                  value={email}
-                  onChange={(e) => setEmail(e.target.value)}
-                  placeholder="Enter your email"
-                  className="w-full rounded-lg bg-[#0f0f12] border border-[#1f1f24] text-white placeholder-gray-500 px-4 py-3 focus:border-[#1cd4a8] focus:outline-none transition"
-                  required
-                />
-              </div>
+              {isSignup && (
+                <div className="space-y-2">
+                  <label className="text-sm text-gray-300">Email Address</label>
+                  <input
+                    type="email"
+                    value={email}
+                    onChange={(e) => setEmail(e.target.value)}
+                    placeholder="Enter your email"
+                    className="w-full rounded-lg bg-[#0f0f12] border border-[#1f1f24] text-white placeholder-gray-500 px-4 py-3 focus:border-[#1cd4a8] focus:outline-none transition"
+                    required
+                  />
+                </div>
+              )}
 
               <div className="space-y-2">
                 <label className="text-sm text-gray-300">Password</label>

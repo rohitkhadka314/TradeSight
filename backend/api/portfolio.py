@@ -10,7 +10,7 @@ from fastapi import APIRouter, Depends, HTTPException, Query
 from pydantic import BaseModel, Field, field_validator
 from sqlalchemy.orm import Session
 
-from backend.api.auth import get_current_user
+from backend.api.auth import get_current_user, get_user_with_tier
 from backend.database import get_db
 from backend.utils.portfolio_engine import analyse_portfolio
 
@@ -97,11 +97,13 @@ class PortfolioRequest(BaseModel):
 @router.post("/analyse")
 def analyse(
     req: PortfolioRequest,
-    current_user=Depends(get_current_user),
+    current_user=Depends(get_user_with_tier("pro")),
     db: Session = Depends(get_db),
 ):
     """
     Run a full Modern Portfolio Theory analysis on the given tickers.
+    REQUIRES: Pro subscription tier
+    
     Returns Efficient Frontier, optimal portfolios, correlation matrix,
     and Sharpe/Sortino ratios.
     """

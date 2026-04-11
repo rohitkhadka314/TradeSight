@@ -1,4 +1,4 @@
-import React, { createContext, useContext, useState, useEffect, useCallback } from 'react'
+import React, { createContext, useContext, useState, useEffect, useCallback, useMemo } from 'react'
 
 const API_BASE = import.meta.env.VITE_API_BASE_URL || 'http://127.0.0.1:8000'
 
@@ -21,11 +21,11 @@ const SubscriptionContext = createContext(null)
 export function SubscriptionProvider({ children }) {
   const [user, setUser] = useState(null)
   const [loading, setLoading] = useState(true)
+  const [lastToken, setLastToken] = useState(localStorage.getItem('token'))
 
   const refreshUser = useCallback(async () => {
     const token = localStorage.getItem('token')
     if (!token) { 
-      console.log('DEBUG: No token found in localStorage')
       setUser(null)
       setLoading(false)
       return 
@@ -36,38 +36,50 @@ export function SubscriptionProvider({ children }) {
       })
       if (res.ok) {
         const data = await res.json()
-        console.log('DEBUG: User data from /auth/me:', data)
         setUser(data)
       } else {
-        console.log('DEBUG: /auth/me failed with status:', res.status)
         setUser(null)
       }
     } catch (err) {
-      console.log('DEBUG: /auth/me error:', err)
+      console.error('Failed to refresh user:', err)
       setUser(null)
     } finally {
       setLoading(false)
     }
   }, [])
 
-  useEffect(() => { refreshUser() }, [refreshUser])
+  // Initial load on mount
+  useEffect(() => { 
+    refreshUser() 
+  }, [refreshUser])
+
+  // Watch for token changes in localStorage (e.g., when user logs in/out from another tab or location)
+  useEffect(() => {
+    const currentToken = localStorage.getItem('token')
+    
+    // If token changed, refresh user data
+    if (currentToken !== lastToken) {
+      setLastToken(currentToken)
+      refreshUser()
+    }
+  }, [lastToken, refreshUser])
 
   /**
-   * Returns true if the current user's tier meets or exceeds
-   * the minimum tier required for the given feature key.
+   * Memoized canAccess function - recalculates only when user changes
+   * Returns a function that can check feature access without recalculating tier logic
    */
-  const canAccess = (featureKey) => {
+  const canAccess = useCallback((featureKey) => {
     if (!user) return false
     const required = FEATURE_TIERS[featureKey] ?? 'normal'
     const userRank = TIER_RANK[user.subscription_tier] ?? 0
     return userRank >= TIER_RANK[required]
-  }
+  }, [user])
 
   /**
    * Upgrade / downgrade tier via backend.
    * Returns { success, error }.
    */
-  const updateTier = async (tier) => {
+  const updateTier = useCallback(async (tier) => {
     const token = localStorage.getItem('token')
     if (!token) return { success: false, error: 'Not authenticated' }
     try {
@@ -86,12 +98,21 @@ export function SubscriptionProvider({ children }) {
     } catch (err) {
       return { success: false, error: err.message }
     }
-  }
+  }, [])
+
+  // Memoize context value to prevent unnecessary re-renders of children
+  const contextValue = useMemo(() => ({
+    user,
+    loading,
+    refreshUser,
+    canAccess,
+    updateTier,
+    FEATURE_TIERS,
+    TIER_RANK,
+  }), [user, loading, refreshUser, canAccess, updateTier])
 
   return (
-    <SubscriptionContext.Provider
-      value={{ user, loading, refreshUser, canAccess, updateTier, FEATURE_TIERS, TIER_RANK }}
-    >
+    <SubscriptionContext.Provider value={contextValue}>
       {children}
     </SubscriptionContext.Provider>
   )

@@ -1,12 +1,15 @@
 """
 Forecast endpoint using TimeGPT and the NEPSE historical dataset.
 Falls back to ARIMA when TimeGPT API rate limit (429) is exceeded.
+Optimized for async/await and parallel feature engineering.
 """
 
 import os
 import logging
 from pathlib import Path
 from typing import List
+import asyncio
+from concurrent.futures import ThreadPoolExecutor
 
 import pandas as pd
 import requests
@@ -14,7 +17,7 @@ from fastapi import APIRouter, Depends, HTTPException, Query, status, File, Uplo
 from sqlalchemy.orm import Session
 from dotenv import load_dotenv
 from backend import schemas, models
-from backend.api.auth import get_current_user
+from backend.api.auth import get_current_user, get_user_with_tier
 from backend.database import get_db
 from backend.utils.data_cleaner import clean_financial_data, prepare_nixtla_format, validate_cleaned_data, standardize_column_names
 from backend.utils.upload_handler import save_uploaded_file, load_uploaded_file, delete_uploaded_file, get_user_uploads
@@ -23,6 +26,9 @@ from datetime import date as date_type
 from sqlalchemy import desc
 
 logger = logging.getLogger(__name__)
+
+# Thread pool for CPU-bound feature engineering operations
+_feature_executor = ThreadPoolExecutor(max_workers=4, thread_name_prefix="feature_eng_")
 
 try:
     from nixtla import NixtlaClient
@@ -115,6 +121,89 @@ def get_timegpt_client() -> "NixtlaClient":  # type: ignore
     return NixtlaClient(api_key=api_key, max_retries=1)
 
 
+async def _apply_feature_engineering_async(
+    engineer, 
+    history: pd.DataFrame, 
+    features_to_calculate: dict
+) -> tuple[pd.DataFrame, dict]:
+    """
+    Parallelize feature engineering calculations using thread pool.
+    Each feature calculation runs in a separate thread to avoid blocking.
+    
+    Args:
+        engineer: FeatureEngineer instance
+        history: DataFrame with OHLCV data
+        features_to_calculate: Dict of feature_type -> enabled boolean
+        
+    Returns:
+        Tuple of (enhanced_dataframe, feature_summary)
+    """
+    loop = asyncio.get_event_loop()
+    
+    # Create a working copy
+    history_copy = history.copy()
+    tasks = []
+    
+    # Queue each feature calculation as an async task in thread pool
+    if features_to_calculate.get('candlestick_patterns'):
+        task = loop.run_in_executor(
+            _feature_executor,
+            lambda: engineer.calculate_candlestick_patterns(history_copy)
+        )
+        tasks.append(('candlestick', task))
+    
+    if features_to_calculate.get('momentum_indicators'):
+        task = loop.run_in_executor(
+            _feature_executor,
+            lambda: engineer.calculate_momentum_indicators(history_copy)
+        )
+        tasks.append(('momentum', task))
+    
+    if features_to_calculate.get('volatility_indicators'):
+        task = loop.run_in_executor(
+            _feature_executor,
+            lambda: engineer.calculate_volatility_indicators(history_copy)
+        )
+        tasks.append(('volatility', task))
+    
+    if features_to_calculate.get('support_resistance'):
+        task = loop.run_in_executor(
+            _feature_executor,
+            lambda: engineer.calculate_support_resistance_proxies(history_copy)
+        )
+        tasks.append(('support_resistance', task))
+    
+    if features_to_calculate.get('volume_indicators'):
+        task = loop.run_in_executor(
+            _feature_executor,
+            lambda: engineer.calculate_volume_indicators(history_copy)
+        )
+        tasks.append(('volume', task))
+    
+    # Wait for all tasks to complete in parallel
+    if tasks:
+        results = await asyncio.gather(*[task for _, task in tasks], return_exceptions=True)
+        
+        # Merge results back into history
+        for (feature_name, _), result in zip(tasks, results):
+            if isinstance(result, Exception):
+                logger.error(f"Feature engineering error for {feature_name}: {result}")
+                continue
+            if isinstance(result, pd.DataFrame):
+                # Merge new columns
+                for col in result.columns:
+                    if col not in history_copy.columns:
+                        history_copy[col] = result[col]
+    
+    # Fill NaN values
+    history_copy = history_copy.bfill().fillna(0)
+    
+    # Get feature summary
+    feature_summary = engineer.get_feature_summary(history_copy, num_recent=10)
+    
+    return history_copy, feature_summary
+
+
 @router.get("/tickers", tags=["forecast"])
 def get_tickers():
     """
@@ -166,7 +255,7 @@ def get_historical_data(
 
 
 @router.get("", response_model=schemas.ForecastResponse)
-def forecast(
+async def forecast(
     ticker: str = Query("NEPSE", description="Stock ticker symbol"),
     days: int = Query(7, ge=5, le=30, description="Number of days to forecast (must be between 5 and 30)"),
     use_price_action: bool = Query(False, description="Enable price action feature engineering"),
@@ -181,10 +270,11 @@ def forecast(
 ):
     """
     Generate a forecast for a given ticker using TimeGPT.
+    ASYNC endpoint with parallelized feature engineering for optimal performance.
     Requires authentication.
     
     When use_price_action is True, calculates and returns technical indicators
-    including candlestick patterns, momentum, volatility, and support/resistance proxies.
+    in parallel (candlestick patterns, momentum, volatility, support/resistance, volume).
     Users can selectively enable/disable different feature categories.
     
     When compare_baseline_models is True, also generates forecasts using statistical baseline
@@ -205,7 +295,7 @@ def forecast(
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR, detail=str(exc)
         ) from exc
 
-    # Calculate price action features if enabled
+    # Calculate price action features if enabled - NOW IN PARALLEL
     price_action_summary = None
     selected_features = schemas.PriceActionFeatureSet(
         candlestick_patterns=candlestick_patterns,
@@ -221,37 +311,24 @@ def forecast(
             
             engineer = FeatureEngineer()
             
-            # Calculate features selectively based on user selection
+            # Calculate features selectively based on user selection  
             if any([candlestick_patterns, momentum_indicators, volatility_indicators, 
                    support_resistance, volume_indicators]):
                 
-                # Start with a copy of history
-                history_with_features = history.copy()
+                features_to_calc = {
+                    'candlestick_patterns': candlestick_patterns,
+                    'momentum_indicators': momentum_indicators,
+                    'volatility_indicators': volatility_indicators,
+                    'support_resistance': support_resistance,
+                    'volume_indicators': volume_indicators,
+                }
                 
-                # Calculate selected features only
-                if candlestick_patterns:
-                    history_with_features = engineer.calculate_candlestick_patterns(history_with_features)
-                
-                if momentum_indicators:
-                    history_with_features = engineer.calculate_momentum_indicators(history_with_features)
-                
-                if volatility_indicators:
-                    history_with_features = engineer.calculate_volatility_indicators(history_with_features)
-                
-                if support_resistance:
-                    history_with_features = engineer.calculate_support_resistance_proxies(history_with_features)
-                
-                if volume_indicators:
-                    history_with_features = engineer.calculate_volume_indicators(history_with_features)
-                
-                # Fill NaN values
-                history_with_features = history_with_features.bfill().fillna(0)
-                
-                # Get feature summary for display
-                price_action_summary = engineer.get_feature_summary(history_with_features, num_recent=10)
-                
-                # Use the enriched data for forecasting
-                history = history_with_features
+                # Run feature engineering in parallel using thread pool
+                logger.info(f"Starting parallel feature engineering for {ticker}...")
+                history, price_action_summary = await _apply_feature_engineering_async(
+                    engineer, history, features_to_calc
+                )
+                logger.info(f"✅ Parallel feature engineering completed for {ticker}")
                 
         except ImportError as exc:
             raise HTTPException(
@@ -457,10 +534,11 @@ def forecast(
 def evaluate_forecast(
     ticker: str = Query("NABIL", description="Stock ticker symbol"),
     test_days: int = Query(30, ge=7, le=90, description="Number of most-recent days to use as test set"),
-    current_user=Depends(get_current_user),
+    current_user=Depends(get_user_with_tier("premium")),
 ):
     """
     Evaluate TimeGPT forecast quality using a temporal train/test split.
+    REQUIRES: Premium subscription tier
 
     - Trains on all data EXCEPT the last `test_days` rows.
     - Generates a forecast for exactly `test_days` steps.
@@ -794,10 +872,12 @@ def get_risk_analysis(
 @router.post("/backtest", response_model=schemas.BacktestResponse)
 def run_backtest(
     request: schemas.BacktestRequest,
-    current_user = Depends(get_current_user),
+    current_user = Depends(get_user_with_tier("premium")),
 ):
     """
     Run backtest with user-defined technical indicator parameters.
+    REQUIRES: Premium subscription tier
+    
     Supports SMA, EMA, RSI, MACD, and Bollinger Bands strategies.
     """
     ticker = request.ticker
@@ -865,10 +945,12 @@ def run_backtest(
 @router.post("/quantile", response_model=schemas.QuantileForecastResponse)
 async def quantile_forecast(
     request: schemas.QuantileForecastRequest,
-    current_user: models.User = Depends(get_current_user)
+    current_user: models.User = Depends(get_user_with_tier("pro"))
 ):
     """
     Generate quantile regression forecast with prediction intervals.
+    REQUIRES: Pro subscription tier
+    
     Returns median forecast with 50%, 80%, and 90% confidence bands.
     """
     try:
@@ -945,11 +1027,8 @@ async def quantile_forecast(
             detail=str(exc)
         ) from exc
 
-@router.post("/quantile", response_model=schemas.QuantileForecastResponse)
-async def quantile_forecast(
-    request: schemas.QuantileForecastRequest,
-    current_user: models.User = Depends(get_current_user)
-):
+
+# Remove duplicate quantile endpoint (lines 1028-1110 - duplicate definition)
     """
     Generate quantile regression forecast with prediction intervals.
     Returns median forecast with 50%, 80%, and 90% confidence bands.

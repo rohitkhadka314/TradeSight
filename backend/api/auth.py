@@ -59,10 +59,23 @@ def get_user_by_email(db: Session, email: str) -> Optional[User]:
     return db.query(User).filter(User.email == email).first()
 
 
-def authenticate_user(db: Session, email: str, password: str) -> Optional[User]:
-    user = get_user_by_email(db, email)
+def get_user_by_username(db: Session, username: str) -> Optional[User]:
+    return db.query(User).filter(User.username == username).first()
+
+
+def authenticate_user(db: Session, username_or_email: str, password: str) -> Optional[User]:
+    """Authenticate user by username or email."""
+    # Try username first
+    user = get_user_by_username(db, username_or_email)
+    
+    # If not found by username, try email
+    if not user:
+        user = get_user_by_email(db, username_or_email)
+    
+    # Verify password
     if not user or not verify_password(password, user.hashed_password):
         return None
+    
     return user
 
 
@@ -97,12 +110,14 @@ def login(
     form_data: OAuth2PasswordRequestForm = Depends(),
     db: Session = Depends(get_db),
 ):
-    """Authenticate user and return JWT access token."""
+    """Authenticate user and return JWT access token.
+    Accepts both username and email for login.
+    """
     user = authenticate_user(db, form_data.username, form_data.password)
     if not user:
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
-            detail="Invalid credentials",
+            detail="Invalid username/email or password",
             headers={"WWW-Authenticate": "Bearer"},
         )
 
@@ -127,10 +142,46 @@ def get_current_user(
     except JWTError:
         raise credentials_exception
 
-    user = db.query(User).filter(User.id == int(user_id)).first()
-    if user is None:
+    try:
+        user = db.query(User).filter(User.id == int(user_id)).first()
+        if user is None:
+            raise credentials_exception
+        return user
+    except (ValueError, TypeError):
         raise credentials_exception
-    return user
+
+
+def get_user_with_tier(
+    required_tier: str = "normal",
+) -> callable:
+    """
+    Create a dependency that validates subscription tier.
+    
+    Usage:
+        @router.get("/premium_feature")
+        async def premium_feature(user: User = Depends(get_user_with_tier("premium")):
+            ...
+    
+    Args:
+        required_tier: One of "normal", "pro", or "premium"
+    
+    Returns:
+        Dependency function that returns User if tier requirement met
+    """
+    tier_rank = {"normal": 0, "pro": 1, "premium": 2}
+    
+    async def validate_tier(current_user: User = Depends(get_current_user)) -> User:
+        user_rank = tier_rank.get(current_user.subscription_tier, 0)
+        required_rank = tier_rank.get(required_tier, 0)
+        
+        if user_rank < required_rank:
+            raise HTTPException(
+                status_code=status.HTTP_403_FORBIDDEN,
+                detail=f"This feature requires {required_tier} subscription. Your tier: {current_user.subscription_tier}",
+            )
+        return current_user
+    
+    return validate_tier
 
 
 @router.get("/me", response_model=schemas.UserOut)

@@ -4,6 +4,7 @@ import { useNavigate } from 'react-router-dom'
 import DataUpload from '../components/DataUpload'
 import FeatureSelector from '../components/FeatureSelector'
 import ModelComparisonSelector from '../components/ModelComparisonSelector'
+import SubscriptionBadge from '../components/SubscriptionBadge'
 import { useSubscription } from '../SubscriptionContext'
 
 const API_BASE = import.meta.env.VITE_API_BASE_URL || 'http://127.0.0.1:8000'
@@ -39,13 +40,10 @@ const LineSeries = ({ data, color = '#21cfa4', strokeWidth = 2, height = 180, pa
 
 export default function ForecastPage({ token, onLogout }) {
   const navigate = useNavigate()
-  const { canAccess, user: subUser } = useSubscription()
+  const { canAccess, user: subUser, FEATURE_TIERS, TIER_RANK } = useSubscription()
   
-  // Debug: Log subscription info
-  useEffect(() => {
-    console.log('DEBUG: subUser:', subUser)
-    console.log('DEBUG: subscription_tier:', subUser?.subscription_tier)
-  }, [subUser])
+  // Use subscription context user instead of fetching separately
+  const userProfile = subUser
   
   const [ticker, setTicker] = useState('')
   const [tickers, setTickers] = useState([])
@@ -57,7 +55,6 @@ export default function ForecastPage({ token, onLogout }) {
   const [message, setMessage] = useState('')
   const [usePriceAction, setUsePriceAction] = useState(true)
   const [priceActionFeatures, setPriceActionFeatures] = useState(null)
-  const [userProfile, setUserProfile] = useState(null)
   const [showComparison, setShowComparison] = useState(false)
   const [showBacktest, setShowBacktest] = useState(false)
   const [showArticles, setShowArticles] = useState(false)
@@ -91,9 +88,9 @@ export default function ForecastPage({ token, onLogout }) {
     setMessage('')
   }
 
-  // Fetch available tickers and user profile on component mount
+  // Fetch available tickers on component mount
   useEffect(() => {
-    const fetchData = async () => {
+    const fetchTickers = async () => {
       try {
         const res = await fetch(`${API_BASE}/forecast/tickers`, {
           headers: {
@@ -109,25 +106,10 @@ export default function ForecastPage({ token, onLogout }) {
       } catch (err) {
         console.error('Failed to fetch tickers:', err)
       }
-
-      // Fetch user profile
-      try {
-        const res = await fetch(`${API_BASE}/auth/me`, {
-          headers: {
-            Authorization: `Bearer ${token}`,
-          },
-        })
-        const data = await res.json()
-        if (res.ok) {
-          setUserProfile(data)
-        }
-      } catch (err) {
-        console.error('Failed to fetch user profile:', err)
-      }
     }
 
     if (token) {
-      fetchData()
+      fetchTickers()
     }
   }, [token])
 
@@ -680,6 +662,16 @@ export default function ForecastPage({ token, onLogout }) {
 
       {/* ===== MAIN CONTENT SECTION ===== */}
       <div className="max-w-7xl mx-auto px-6 py-8">
+        {/* Subscription Tier Badge */}
+        {userProfile && (
+          <div className="mb-6">
+            <SubscriptionBadge 
+              tier={userProfile.subscription_tier} 
+              onUpgradeClick={() => navigate('/pricing')}
+            />
+          </div>
+        )}
+
         <form onSubmit={handleSubmit} className="bg-[#0f0f12] border border-[#1f1f24] rounded-xl p-6 mb-6">
           <div className="grid grid-cols-1 md:grid-cols-4 gap-4 mb-4">
             <div>
