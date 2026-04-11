@@ -6,6 +6,7 @@ Validates OHLCV columns and manages uploaded files.
 import os
 import uuid
 from pathlib import Path
+import json
 from typing import Tuple, Optional
 import pandas as pd
 
@@ -64,7 +65,9 @@ def validate_ohlcv_columns(df: pd.DataFrame) -> Tuple[bool, Optional[str], Optio
 def save_uploaded_file(
     file_content: bytes,
     filename: str,
-    user_id: int
+    user_id: int,
+    dataset_name: Optional[str] = None,
+    dataset_description: Optional[str] = None
 ) -> Tuple[bool, Optional[str], Optional[str]]:
     """
     Save uploaded CSV file and validate it.
@@ -107,6 +110,16 @@ def save_uploaded_file(
         if not is_valid:
             file_path.unlink()  # Delete the file
             return False, error_msg, None
+        
+        # Save metadata
+        meta_path = user_dir / f"{file_id}.json"
+        metadata = {
+            "dataset_name": dataset_name,
+            "dataset_description": dataset_description,
+            "filename": filename
+        }
+        with open(meta_path, 'w') as f:
+            json.dump(metadata, f)
         
         return True, None, file_id
         
@@ -167,6 +180,12 @@ def delete_uploaded_file(user_id: int, file_id: str) -> Tuple[bool, Optional[str
             return False, "File not found"
         
         file_path.unlink()
+
+        # Delete metadata
+        meta_path = user_dir / f"{file_id}.json"
+        if meta_path.exists():
+            meta_path.unlink()
+
         return True, None
         
     except Exception as e:

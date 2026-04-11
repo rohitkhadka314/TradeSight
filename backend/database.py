@@ -6,12 +6,16 @@ Optimized for performance with connection pooling and session management.
 
 import os
 import logging
+from dotenv import load_dotenv
 from sqlalchemy import create_engine
 from sqlalchemy.ext.declarative import declarative_base
 from sqlalchemy.orm import sessionmaker
 from sqlalchemy.pool import QueuePool, StaticPool
 
 logger = logging.getLogger(__name__)
+
+# Attempt to load credentials from .env and override system env vars
+load_dotenv(override=True)
 
 # Use env var for flexibility; falls back to local SQLite for dev.
 _PRIMARY_DATABASE_URL = os.getenv("DATABASE_URL", "").strip()

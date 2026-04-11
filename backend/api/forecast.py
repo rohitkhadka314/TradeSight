@@ -13,14 +13,14 @@ from concurrent.futures import ThreadPoolExecutor
 
 import pandas as pd
 import requests
-from fastapi import APIRouter, Depends, HTTPException, Query, status, File, UploadFile
+from fastapi import APIRouter, Depends, HTTPException, Query, status, File, UploadFile, Form
 from sqlalchemy.orm import Session
 from dotenv import load_dotenv
 from backend import schemas, models
 from backend.api.auth import get_current_user, get_user_with_tier
 from backend.database import get_db
 from backend.utils.data_cleaner import clean_financial_data, prepare_nixtla_format, validate_cleaned_data, standardize_column_names
-from backend.utils.upload_handler import save_uploaded_file, load_uploaded_file, delete_uploaded_file, get_user_uploads
+from backend.utils.upload_handler import save_uploaded_file, load_uploaded_file, delete_uploaded_file, get_user_uploads, get_user_upload_dir
 from backend.utils.baseline_models import BaselineModels
 from datetime import date as date_type
 from sqlalchemy import desc
@@ -1115,6 +1115,8 @@ async def quantile_forecast(
 @router.post("/upload", response_model=schemas.UploadResponse)
 async def upload_file(
     file: UploadFile = File(...),
+    dataset_name: str = Form(None),
+    dataset_description: str = Form(None),
     current_user = Depends(get_current_user),
 ):
     """
@@ -1130,7 +1132,9 @@ async def upload_file(
         success, error_msg, file_id = save_uploaded_file(
             content,
             file.filename,
-            current_user.id
+            current_user.id,
+            dataset_name=dataset_name,
+            dataset_description=dataset_description
         )
         
         if not success:
@@ -1162,7 +1166,9 @@ async def upload_file(
             filename=file.filename,
             valid_columns=valid_cols,
             row_count=len(df),
-            date_range=date_range
+            date_range=date_range,
+            dataset_name=dataset_name,
+            dataset_description=dataset_description
         )
         
     except HTTPException:
@@ -1188,8 +1194,21 @@ def list_uploads(current_user = Depends(get_current_user)):
             if error:
                 continue
             
+            # Read metadata
+            import json
+            meta_path = get_user_upload_dir(current_user.id) / f"{file_id}.json"
+            dataset_name = None
+            dataset_description = None
+            if meta_path.exists():
+                with open(meta_path, 'r') as f:
+                    meta = json.load(f)
+                    dataset_name = meta.get("dataset_name")
+                    dataset_description = meta.get("dataset_description")
+            
             uploads.append({
                 "file_id": file_id,
+                "dataset_name": dataset_name,
+                "dataset_description": dataset_description,
                 "row_count": len(df),
                 "date_range": {
                     "start": df['date'].min().strftime('%Y-%m-%d'),

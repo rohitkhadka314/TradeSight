@@ -294,18 +294,26 @@ export default function ForecastPage({ token, onLogout }) {
               </div>
             </div>
 
-            {/* Center: User Profile */}
-            {userProfile && (
-              <div className="flex items-center space-x-3 bg-[#0f0f12] px-4 py-2 rounded-lg border border-[#1f1f24]">
-                <div className="w-8 h-8 rounded-full bg-gradient-to-br from-[#1cd4a8] to-[#15a67e] flex items-center justify-center font-bold text-sm">
-                  {userProfile.username?.[0]?.toUpperCase() || 'U'}
+            {/* Center: User Profile & Subscription Badge */}
+            <div className="flex items-center space-x-4">
+              {userProfile && (
+                <div className="flex items-center space-x-3 bg-[#0f0f12] px-4 py-2 rounded-lg border border-[#1f1f24]">
+                  <div className="w-8 h-8 rounded-full bg-gradient-to-br from-[#1cd4a8] to-[#15a67e] flex items-center justify-center font-bold text-sm">
+                    {userProfile.username?.[0]?.toUpperCase() || 'U'}
+                  </div>
+                  <div className="text-left">
+                    <p className="text-sm font-medium text-white">{userProfile.username}</p>
+                    <p className="text-xs text-gray-400">{userProfile.email}</p>
+                  </div>
                 </div>
-                <div className="text-left">
-                  <p className="text-sm font-medium text-white">{userProfile.username}</p>
-                  <p className="text-xs text-gray-400">{userProfile.email}</p>
-                </div>
-              </div>
-            )}
+              )}
+              {userProfile && (
+                <SubscriptionBadge 
+                  tier={userProfile.subscription_tier} 
+                  onUpgradeClick={() => navigate('/pricing')}
+                />
+              )}
+            </div>
 
             {/* Right: Logout Button */}
             <button
@@ -662,16 +670,6 @@ export default function ForecastPage({ token, onLogout }) {
 
       {/* ===== MAIN CONTENT SECTION ===== */}
       <div className="max-w-7xl mx-auto px-6 py-8">
-        {/* Subscription Tier Badge */}
-        {userProfile && (
-          <div className="mb-6">
-            <SubscriptionBadge 
-              tier={userProfile.subscription_tier} 
-              onUpgradeClick={() => navigate('/pricing')}
-            />
-          </div>
-        )}
-
         <form onSubmit={handleSubmit} className="bg-[#0f0f12] border border-[#1f1f24] rounded-xl p-6 mb-6">
           <div className="grid grid-cols-1 md:grid-cols-4 gap-4 mb-4">
             <div>

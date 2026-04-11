@@ -196,6 +196,8 @@ class UploadResponse(BaseModel):
     valid_columns: list[str]
     row_count: int
     date_range: dict  # {start: date, end: date}
+    dataset_name: Optional[str] = None
+    dataset_description: Optional[str] = None
 
 
 class UploadListResponse(BaseModel):

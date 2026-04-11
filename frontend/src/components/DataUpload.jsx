@@ -38,6 +38,8 @@ export default function DataUpload({ token }) {
   const [error, setError] = useState('')
   const [message, setMessage] = useState('')
   const [selectedFile, setSelectedFile] = useState(null)
+  const [datasetName, setDatasetName] = useState('')
+  const [datasetDesc, setDatasetDesc] = useState('')
   const [showUploadForm, setShowUploadForm] = useState(false)
   const fileInputRef = useRef(null)
   const [operationInProgress, setOperationInProgress] = useState({})
@@ -98,6 +100,8 @@ export default function DataUpload({ token }) {
     try {
       const formData = new FormData()
       formData.append('file', selectedFile)
+      if (datasetName) formData.append('dataset_name', datasetName)
+      if (datasetDesc) formData.append('dataset_description', datasetDesc)
 
       const res = await fetch(`${API_BASE}/forecast/upload`, {
         method: 'POST',
@@ -115,6 +119,8 @@ export default function DataUpload({ token }) {
 
       setMessage(`File uploaded successfully! ${data.row_count} rows detected.`)
       setSelectedFile(null)
+      setDatasetName('')
+      setDatasetDesc('')
       if (fileInputRef.current) {
         fileInputRef.current.value = ''
       }
@@ -507,12 +513,39 @@ export default function DataUpload({ token }) {
                 <button
                   onClick={() => {
                     setSelectedFile(null)
+                    setDatasetName('')
+                    setDatasetDesc('')
                     if (fileInputRef.current) fileInputRef.current.value = ''
                   }}
                   className="text-gray-400 hover:text-white"
                 >
                   <X className="w-4 h-4" />
                 </button>
+              </div>
+            )}
+
+            {selectedFile && (
+              <div className="mt-4 space-y-3 mb-4">
+                <div>
+                  <label className="block text-sm font-medium text-gray-300 mb-1">Dataset Name (Optional)</label>
+                  <input
+                    type="text"
+                    value={datasetName}
+                    onChange={(e) => setDatasetName(e.target.value)}
+                    placeholder="e.g. NEPSE Tech Stocks 2023"
+                    className="w-full bg-[#0f0f12] border border-[#1f1f24] rounded-lg px-3 py-2 text-white focus:outline-none focus:border-[#1cd4a8]"
+                  />
+                </div>
+                <div>
+                  <label className="block text-sm font-medium text-gray-300 mb-1">Description (Optional)</label>
+                  <textarea
+                    value={datasetDesc}
+                    onChange={(e) => setDatasetDesc(e.target.value)}
+                    placeholder="Short description of this dataset..."
+                    rows={2}
+                    className="w-full bg-[#0f0f12] border border-[#1f1f24] rounded-lg px-3 py-2 text-white focus:outline-none focus:border-[#1cd4a8]"
+                  />
+                </div>
               </div>
             )}
 
@@ -566,7 +599,12 @@ export default function DataUpload({ token }) {
               >
                 <div className="flex items-start justify-between mb-3">
                   <div className="flex-1">
-                    <h4 className="font-semibold text-white text-lg mb-1">Dataset</h4>
+                    <h4 className="font-semibold text-white text-lg mb-1">
+                      {file.dataset_name || 'Dataset'}
+                    </h4>
+                    {file.dataset_description && (
+                      <p className="text-sm text-gray-300 mb-1">{file.dataset_description}</p>
+                    )}
                     <p className="text-xs text-gray-400">ID: {file.file_id.substring(0, 8)}...</p>
                   </div>
                   <button
