@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react'
-import { LineChart, BarChart3, Target, Activity, AlertCircle, Book, TrendingUp, Upload, PieChart, Lock, Crown, Zap } from 'lucide-react'
+import { LineChart, BarChart3, Target, Activity, AlertCircle, Book, TrendingUp, Upload, PieChart, Lock, Crown, Zap, Newspaper } from 'lucide-react'
 import { useNavigate } from 'react-router-dom'
 import DataUpload from '../components/DataUpload'
 import FeatureSelector from '../components/FeatureSelector'
@@ -348,6 +348,14 @@ export default function ForecastPage({ token, onLogout }) {
           >
             <TrendingUp className="w-4 h-4" />
             <span>Trending</span>
+          </button>
+          <button
+            id="news-nav-btn"
+            onClick={() => navigate('/news')}
+            className="flex items-center space-x-2 bg-[#0f0f12] border border-[#1f1f24] hover:border-[#1cd4a8]/50 px-4 py-2.5 rounded-lg transition-all text-gray-300 hover:text-[#1cd4a8] text-sm font-medium"
+          >
+            <Newspaper className="w-4 h-4" />
+            <span>News</span>
           </button>
 
           {/* Pro tier */}

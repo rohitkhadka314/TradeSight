@@ -8,7 +8,7 @@ from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 import logging
 
-from backend.api import auth, forecast, portfolio
+from backend.api import auth, forecast, portfolio, news
 from backend.database import Base, engine
 from backend import models  # noqa: F401 - ensures models are registered for metadata
 
@@ -71,3 +71,4 @@ def health():
 app.include_router(auth.router)
 app.include_router(forecast.router)
 app.include_router(portfolio.router)
+app.include_router(news.router)

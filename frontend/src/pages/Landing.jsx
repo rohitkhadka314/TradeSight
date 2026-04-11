@@ -36,13 +36,13 @@ const Landing = () => {
         <div className="max-w-6xl mx-auto w-full">
           <div className="text-center mb-16">
             <h1 className="text-5xl md:text-6xl font-bold text-white mb-6 tracking-tight">
-              Predict the Future of
+              Complete Algo-Tool kit for
               <span className="block bg-gradient-to-r from-[#1cd4a8] to-[#0db8e8] bg-clip-text text-transparent mt-2">
-                NEPSE Market
+                NEPSE
               </span>
             </h1>
             <p className="text-gray-400 text-lg md:text-xl max-w-2xl mx-auto mb-8">
-              Advanced AI-powered forecasting for Nepal Stock Exchange. Make data-driven investment decisions with confidence.
+              Advanced AI-powered forecasting, autonomous news analysis, portfolio optimization, and robust backtesting to master the Nepal Stock Exchange.
             </p>
             <div className="flex flex-col sm:flex-row gap-4 justify-center">
               <Link
@@ -55,25 +55,36 @@ const Landing = () => {
                 to="/forecast"
                 className="border border-[#1cd4a8] text-[#1cd4a8] hover:bg-[#1cd4a8]/10 px-8 py-3 rounded-lg font-semibold transition"
               >
-                View Live Forecasts
+                Explore Live Platform
               </Link>
             </div>
           </div>
         </div>
       </section>
 
-      {/* Features Section */}
+      {/* Flagship Features Section */}
       <section className="px-8 py-20 bg-[#111115]/50 border-y border-[#1c1c20]">
         <div className="max-w-6xl mx-auto">
-          <h2 className="text-3xl font-bold text-white text-center mb-16">Why Choose TradeSight?</h2>
-          <div className="grid md:grid-cols-3 gap-8">
+          <h2 className="text-3xl font-bold text-white text-center mb-16">TradeSight Flagship Features</h2>
+          
+          <div className="grid md:grid-cols-2 lg:grid-cols-3 gap-8">
             <div className="bg-[#111115] border border-[#1c1c20] rounded-xl p-8 hover:border-[#1cd4a8]/50 transition group">
               <div className="h-12 w-12 rounded-lg bg-gradient-to-br from-[#1cd4a8] to-[#17a589] flex items-center justify-center mb-4 group-hover:shadow-lg group-hover:shadow-[#1cd4a8]/40 transition">
                 <Brain className="h-6 w-6 text-white" />
               </div>
-              <h3 className="text-white font-semibold text-lg mb-3">AI-Powered Forecasting</h3>
+              <h3 className="text-white font-semibold text-lg mb-3">AI & Quantile Forecasting</h3>
               <p className="text-gray-400 text-sm">
-                State-of-the-art machine learning models analyze market patterns and predict future trends with high accuracy.
+                Leverage foundational TimeGPT models combined with price action features to forecast NEPSE trends with unparalleled confidence intervals.
+              </p>
+            </div>
+
+            <div className="bg-[#111115] border border-[#1c1c20] rounded-xl p-8 hover:border-[#1cd4a8]/50 transition group">
+              <div className="h-12 w-12 rounded-lg bg-gradient-to-br from-[#1cd4a8] to-[#17a589] flex items-center justify-center mb-4 group-hover:shadow-lg group-hover:shadow-[#1cd4a8]/40 transition">
+                <BarChart3 className="h-6 w-6 text-white" />
+              </div>
+              <h3 className="text-white font-semibold text-lg mb-3">Autonomous News Analysis</h3>
+              <p className="text-gray-400 text-sm">
+                A Groq-powered AI agent that continuously scrapes Nepali financial sites, extracting real-time market sentiment and actionable sector outlooks.
               </p>
             </div>
 
@@ -81,9 +92,9 @@ const Landing = () => {
               <div className="h-12 w-12 rounded-lg bg-gradient-to-br from-[#1cd4a8] to-[#17a589] flex items-center justify-center mb-4 group-hover:shadow-lg group-hover:shadow-[#1cd4a8]/40 transition">
                 <TrendingUp className="h-6 w-6 text-white" />
               </div>
-              <h3 className="text-white font-semibold text-lg mb-3">Real-Time Data</h3>
+              <h3 className="text-white font-semibold text-lg mb-3">Portfolio Optimization</h3>
               <p className="text-gray-400 text-sm">
-                Access live market data and forecasts updated regularly to keep you ahead of market movements.
+                Build the ultimate NEPSE portfolio. Track historical growth, calculate Markowitz Efficient Frontiers, and simulate Monte Carlo projections.
               </p>
             </div>
 
@@ -91,9 +102,29 @@ const Landing = () => {
               <div className="h-12 w-12 rounded-lg bg-gradient-to-br from-[#1cd4a8] to-[#17a589] flex items-center justify-center mb-4 group-hover:shadow-lg group-hover:shadow-[#1cd4a8]/40 transition">
                 <Shield className="h-6 w-6 text-white" />
               </div>
-              <h3 className="text-white font-semibold text-lg mb-3">Risk Management</h3>
+              <h3 className="text-white font-semibold text-lg mb-3">Advanced Risk Analysis</h3>
               <p className="text-gray-400 text-sm">
-                Understand volatility and manage your portfolio risk with evidence-based insights and analysis tools.
+                Deep dive into idiosyncratic vs. systematic risks. Calculate Beta, Value at Risk (VaR), and GARCH volatility tailor-made for Nepali trading horizons.
+              </p>
+            </div>
+
+            <div className="bg-[#111115] border border-[#1c1c20] rounded-xl p-8 hover:border-[#1cd4a8]/50 transition group">
+              <div className="h-12 w-12 rounded-lg bg-gradient-to-br from-[#1cd4a8] to-[#17a589] flex items-center justify-center mb-4 group-hover:shadow-lg group-hover:shadow-[#1cd4a8]/40 transition">
+                <Zap className="h-6 w-6 text-white" />
+              </div>
+              <h3 className="text-white font-semibold text-lg mb-3">Algorithmic Backtesting</h3>
+              <p className="text-gray-400 text-sm">
+                Rigorously test your forecasting strategies against historical NEPSE data before risking real capital to guarantee robust trading logic.
+              </p>
+            </div>
+
+            <div className="bg-[#111115] border border-[#1c1c20] rounded-xl p-8 hover:border-[#1cd4a8]/50 transition group">
+              <div className="h-12 w-12 rounded-lg bg-gradient-to-br from-[#1cd4a8] to-[#17a589] flex items-center justify-center mb-4 group-hover:shadow-lg group-hover:shadow-[#1cd4a8]/40 transition">
+                <LineChart className="h-6 w-6 text-white" />
+              </div>
+              <h3 className="text-white font-semibold text-lg mb-3">Real-Time Market Data</h3>
+              <p className="text-gray-400 text-sm">
+                Access up-to-the-minute trading volumes, trending stocks, and technical feature extraction on over 300+ NEPSE listed equities.
               </p>
             </div>
           </div>

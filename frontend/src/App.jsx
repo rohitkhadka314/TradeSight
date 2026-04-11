@@ -14,6 +14,7 @@ import Trending from './pages/Trending'
 import QuantileForecast from './pages/QuantileForecast'
 import Portfolio from './pages/Portfolio'
 import Pricing from './pages/Pricing'
+import NewsAnalysis from './pages/NewsAnalysis'
 
 import './App.css'
 
@@ -51,6 +52,7 @@ function App() {
             <Route path="/risk"      element={withAuth(<RiskAnalysis token={token} />)} />
             <Route path="/articles"  element={withAuth(<Articles />)} />
             <Route path="/trending"  element={withAuth(<Trending token={token} />)} />
+            <Route path="/news"      element={withAuth(<NewsAnalysis token={token} />)} />
 
             {/* Pro tier — Quantile Forecast */}
             <Route
