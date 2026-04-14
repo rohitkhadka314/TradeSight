@@ -69,3 +69,9 @@ Daily
 migrate_to_postgres.py
 migrate_subscription.py 
 tradesight.db
+scrape_floorsheet.py
+floorsheet_data.csv
+results/
+SMART_MONEY_INTEGRATION.md
+backend/api/ml_pipeline_api.py
+backend/ml_pipeline/*
