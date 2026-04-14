@@ -15,6 +15,7 @@ import QuantileForecast from './pages/QuantileForecast'
 import Portfolio from './pages/Portfolio'
 import Pricing from './pages/Pricing'
 import NewsAnalysis from './pages/NewsAnalysis'
+import BrokerNetworkAnalysis from './pages/BrokerNetworkAnalysis'
 
 import './App.css'
 
@@ -53,6 +54,7 @@ function App() {
             <Route path="/articles"  element={withAuth(<Articles />)} />
             <Route path="/trending"  element={withAuth(<Trending token={token} />)} />
             <Route path="/news"      element={withAuth(<NewsAnalysis token={token} />)} />
+            <Route path="/broker-network" element={withAuth(<BrokerNetworkAnalysis token={token} onLogout={handleLogout} />)} />
 
             {/* Pro tier — Quantile Forecast */}
             <Route

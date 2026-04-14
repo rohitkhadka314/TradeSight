@@ -127,6 +127,16 @@ const Landing = () => {
                 Access up-to-the-minute trading volumes, trending stocks, and technical feature extraction on over 300+ NEPSE listed equities.
               </p>
             </div>
+
+            <div className="bg-[#111115] border border-[#1c1c20] rounded-xl p-8 hover:border-[#1cd4a8]/50 transition group">
+              <div className="h-12 w-12 rounded-lg bg-gradient-to-br from-[#1cd4a8] to-[#17a589] flex items-center justify-center mb-4 group-hover:shadow-lg group-hover:shadow-[#1cd4a8]/40 transition">
+                <TrendingUp className="h-6 w-6 text-white" />
+              </div>
+              <h3 className="text-white font-semibold text-lg mb-3">Broker Network Topology</h3>
+              <p className="text-gray-400 text-sm">
+                Analyze the market as a social network. Detect true Market Makers, track Smart Money flow, and flag wash trades visually.
+              </p>
+            </div>
           </div>
         </div>
       </section>
