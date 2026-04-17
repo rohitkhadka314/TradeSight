@@ -75,7 +75,7 @@ migrate_to_postgres.py
 migrate_subscription.py 
 tradesight.db
 scrape_floorsheet.py
-# floorsheet_data.csv
+!floorsheet_data.csv
 implementation_plan.md
 azure-setup.ps1
 azure-setup.sh

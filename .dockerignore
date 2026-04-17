@@ -36,7 +36,7 @@ Daily/
 floorsheet_data_2026-04-15_21-39-31.csv
 floorsheet_data_2026-04-16_18-00-06.csv
 
-backend/data/
+# backend/data/ (We now include this for forecasting)
 backend/uploads/
 backend/cache/
 

@@ -44,6 +44,7 @@ COPY --from=builder /install/packages /usr/local
 # App source
 WORKDIR /app
 COPY backend/ ./backend/
+COPY floorsheet_data.csv .
 
 # Health check — Azure App Service probes /health
 HEALTHCHECK --interval=30s --timeout=10s --start-period=30s --retries=3 \
@@ -52,5 +53,5 @@ HEALTHCHECK --interval=30s --timeout=10s --start-period=30s --retries=3 \
 # Expose the port Azure App Service expects
 EXPOSE 8000
 
-# Run with Uvicorn — single worker is fine for B1 (1 vCore)
-CMD ["python", "-m", "uvicorn", "backend.main:app", "--host", "0.0.0.0", "--port", "8000", "--workers", "1"]
+# Run with Uvicorn — increased to 4 workers for parallelism
+CMD ["python", "-m", "uvicorn", "backend.main:app", "--host", "0.0.0.0", "--port", "8000", "--workers", "4"]
