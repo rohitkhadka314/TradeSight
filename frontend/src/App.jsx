@@ -29,6 +29,8 @@ function App() {
     } else {
       localStorage.removeItem('token')
     }
+    // Notify SubscriptionContext to refresh user state immediately (same tab)
+    window.dispatchEvent(new Event('auth-token-changed'))
   }
 
   const handleLogout = () => {

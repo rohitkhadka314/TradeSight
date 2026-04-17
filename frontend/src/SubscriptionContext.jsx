@@ -21,7 +21,6 @@ const SubscriptionContext = createContext(null)
 export function SubscriptionProvider({ children }) {
   const [user, setUser] = useState(null)
   const [loading, setLoading] = useState(true)
-  const [lastToken, setLastToken] = useState(localStorage.getItem('token'))
 
   const refreshUser = useCallback(async () => {
     const token = localStorage.getItem('token')
@@ -53,16 +52,18 @@ export function SubscriptionProvider({ children }) {
     refreshUser() 
   }, [refreshUser])
 
-  // Watch for token changes in localStorage (e.g., when user logs in/out from another tab or location)
+  // Listen for token changes:
+  // 1. 'storage' event fires when OTHER tabs write to localStorage
+  // 2. Custom 'auth-token-changed' event dispatched by Auth.jsx in THIS tab
   useEffect(() => {
-    const currentToken = localStorage.getItem('token')
-    
-    // If token changed, refresh user data
-    if (currentToken !== lastToken) {
-      setLastToken(currentToken)
-      refreshUser()
+    const handleTokenChange = () => refreshUser()
+    window.addEventListener('storage', handleTokenChange)
+    window.addEventListener('auth-token-changed', handleTokenChange)
+    return () => {
+      window.removeEventListener('storage', handleTokenChange)
+      window.removeEventListener('auth-token-changed', handleTokenChange)
     }
-  }, [lastToken, refreshUser])
+  }, [refreshUser])
 
   /**
    * Memoized canAccess function - recalculates only when user changes

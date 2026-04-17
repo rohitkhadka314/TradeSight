@@ -1,20 +1,33 @@
 """
-Broker Network Topology Analysis
+BROKER NETWORK ANALYSIS - Simplified Explanation
+==================================================
 
-Treats the NEPSE market as a directed social network where:
-  - Nodes = Brokers
-  - Edges = Trading relationships (buyer -> seller)
-  - Edge weight = Total quantity transacted
+This module analyzes how brokers interact in the NEPSE stock market to identify:
+1. Important brokers (Market Makers)
+2. Suspicious trading patterns (Wash Trades)
+3. Smart money movements (when big players buy/sell)
 
-Applies three graph algorithms:
-  1. PageRank           — Who is the true Market Maker?
-  2. Betweenness Centrality — Who is the Bridge Broker (distribution/accumulation)?
-  3. Eigenvector Centrality — Who belongs to the Dominant Power Cluster?
+Think of it as a social network for brokers:
+- Each broker = a person
+- A trade from Broker A to Broker B = A sends stock to B
+- How much they trade = strength of their relationship
 
-Also detects:
-  - Wash Trades (circular trading, symmetric round-trip volumes)
-  - Smart money accumulation/distribution signals per stock
-  - Single-broker dominance (concentration risk)
+█ WHAT PROBLEMS DOES IT SOLVE?
+├─ Identify who controls the market (top brokers)
+├─ Spot when big players are loading up on stocks (accumulation)
+├─ Spot when big players are dumping stocks (distribution)
+├─ Find suspicious circular trades (wash trades)
+└─ Understand broker influence and position
+
+█ HOW IT WORKS (3 algorithms):
+├─ PageRank: Finds "celebrity" brokers everyone trades with
+├─ Betweenness: Finds "bridge" brokers who connect others
+└─ Eigenvector: Finds brokers in the "power circle"
+
+█ SCORING RECAP:
+├─ Scores go from 0-100 (higher = more important)
+├─ Composite = weighted average of all 3 scores
+└─ Used to rank brokers by overall market influence
 """
 
 import pandas as pd
@@ -28,19 +41,50 @@ logger = logging.getLogger(__name__)
 
 class BrokerNetworkAnalyzer:
     """
-    Broker Network Topology Analyzer.
-
-    Builds a directed weighted graph from floorsheet transaction data and
-    computes institutional-grade market microstructure signals.
+    Analyzes broker trading patterns to find market insights.
+    
+    SIMPLE EXPLANATION:
+    - Collects all trades from a day's data
+    - Builds a network showing who trades with whom
+    - Calculates importance scores for each broker
+    - Identifies trading patterns and risks
+    
+    USAGE EXAMPLE:
+    ```
+    import pandas as pd
+    analyzer = BrokerNetworkAnalyzer(df)
+    
+    # Get top brokers
+    top_brokers = analyzer.get_market_maker_leaderboard()
+    
+    # Get alerts (suspicious activity)
+    alerts = analyzer.generate_market_alerts()
+    ```
     """
 
     def __init__(self, data: pd.DataFrame):
         """
-        Initialize with floorsheet transaction data.
+        Initialize the analyzer with trading data.
+
+        WHAT IS EXPECTED:
+        The DataFrame should have these columns:
+        - serial_no: Transaction ID
+        - transaction_no: Trade ID  
+        - symbol: Stock ticker (e.g., "AHL", "ADBL")
+        - buyer: Broker ID who is buying
+        - seller: Broker ID who is selling
+        - quantity: How many shares changed hands
+        - rate: Price per share
+        - amount: Total value (quantity × rate)
+        
+        WHAT HAPPENS:
+        - Makes internal copy so we don't modify your data
+        - Converts broker IDs to text (strings)
+        - Prepares storage for calculated scores
+        - Waits for you to call build_network()
 
         Args:
-            data: DataFrame with columns:
-                  serial_no, transaction_no, symbol, buyer, seller, quantity, rate, amount
+            data: DataFrame with transaction details
         """
         self.data = data.copy()
 
@@ -65,17 +109,34 @@ class BrokerNetworkAnalyzer:
 
     def build_network(self) -> nx.DiGraph:
         """
-        Build a directed weighted graph from floorsheet transactions.
-
-        Edge direction:  buyer -> seller
-        Edge weight:     total quantity traded between that ordered pair
+        Create a graph showing all broker relationships.
+        
+        WHAT GETS BUILT:
+        Think of this as a directed arrow diagram:
+        
+        Broker A → Broker B  (amount: 500 units)
+        Broker B → Broker C  (amount: 200 units)
+        etc.
+        
+        Each arrow represents: "Broker A sold 500 shares to Broker B"
+        
+        Why "Directed"? Because it matters WHO buys and WHO sells
+        (A→B is different from B→A)
+        
+        WHAT GETS STORED:
+        - Each broker is a node (point on graph)
+        - Each trading pair is an edge (arrow between brokers)
+        - Edge weight = total quantity they traded
+        - Also tracks amount and transaction count
 
         Returns:
-            Directed NetworkX graph
+            A network graph object (don't need to understand this)
         """
         logger.info("Building broker trading network graph …")
 
-        # Aggregate: sum quantity & amount for every (buyer, seller) pair
+        # STEP 1: Group all trades by buyer-seller pair
+        # Result: Each (buyer, seller) pair has its total quantity and amount
+        # This is like: "Broker A bought 5000 shares from Broker B in multiple trades"
         edge_agg = (
             self.data
             .groupby(["buyer", "seller"])
@@ -87,16 +148,18 @@ class BrokerNetworkAnalyzer:
             .reset_index()
         )
 
-        # Directed graph
+        # STEP 2: Create the directed graph object
         self.G = nx.DiGraph()
 
-        # Add every unique broker as a node (some may only appear on one side)
+        # STEP 3: Add all unique brokers as nodes
+        # We need BOTH buyers and sellers in case someone only appeared on one side
         all_brokers = (
             set(self.data["buyer"].unique()) | set(self.data["seller"].unique())
         )
         self.G.add_nodes_from(all_brokers)
 
-        # Add weighted directed edges (skip self-loops)
+        # STEP 4: Add directed edges (arrows) between brokers
+        # Skip self-trades (A trading with themselves) as they're not meaningful
         for _, row in edge_agg.iterrows():
             if row["buyer"] != row["seller"]:
                 self.G.add_edge(
@@ -107,7 +170,8 @@ class BrokerNetworkAnalyzer:
                     transactions=int(row["num_transactions"]),
                 )
 
-        # Undirected version for eigenvector centrality
+        # STEP 5: Create undirected version for eigenvector calculation
+        # (Some algorithms need undirected graphs)
         self.G_undirected = self.G.to_undirected()
 
         logger.info(
@@ -128,20 +192,30 @@ class BrokerNetworkAnalyzer:
 
     def compute_pagerank(self, alpha: float = 0.85) -> Dict[str, float]:
         """
-        Run PageRank on the directed broker graph.
-
-        A broker has a HIGH PageRank score if:
-          - Many other brokers trade with them as a counterparty
-          - Those counterparties are themselves highly connected
-
-        This identifies the true Market Makers — the institutional hubs
-        that anchor the entire trading ecosystem.
+        Calculate which brokers are the most important (like Google's PageRank).
+        
+        SIMPLE EXPLANATION:
+        Imagine brokers vote for each other through trades:
+        - If Broker A trades with Broker B, A is voting for B
+        - BUT votes from important brokers count MORE
+        - A broker who hardly anyone trades with = not important
+        - A broker everyone wants to trade with = VERY important
+        
+        EXAMPLE:
+        Broker 123 has score 75 = "Broker 123 is VERY important"
+        Broker 456 has score 20 = "Broker 456 is less important"
+        
+        WHY THIS MATTERS:
+        High PageRank brokers are Market Makers. They're the hub everyone
+        goes through, so they have power and information advantage.
+        
+        SCORE RANGE: 0 (not important) to 100 (extremely important)
 
         Args:
-            alpha: Damping factor (Google standard = 0.85)
+            alpha: Google's magic formula (0.85 is standard, don't change)
 
         Returns:
-            Dict of broker_id -> normalised PageRank score (0-100)
+            Dictionary: broker_id → score (0-100)
         """
         self._ensure_built()
         logger.info("Computing PageRank …")
@@ -157,17 +231,33 @@ class BrokerNetworkAnalyzer:
 
     def compute_betweenness(self) -> Dict[str, float]:
         """
-        Compute Betweenness Centrality on the directed graph.
-
-        A broker with HIGH Betweenness sits on the shortest path between
-        many other broker pairs — they are the "Bridge Broker."
-
-        In financial terms:
-          - High Betweenness + Net Seller  → Distribution Phase (dump to retail)
-          - High Betweenness + Net Buyer   → Accumulation Phase (absorbing retail sells)
+        Find "Bridge Brokers" who connect different parts of the market.
+        
+        SIMPLE EXPLANATION:
+        Imagine trading paths between brokers:
+        
+        Broker A → Broker B → Broker C
+        
+        If you want to get from A to C, you MUST go through B.
+        Broker B is a "bridge" - they control access!
+        
+        High Betweenness means:
+        - Many trading paths must go through this broker
+        - They're in the middle of everything
+        - They control information flow
+        - They can accumulate retail sells or dump inventory
+        
+        REAL MARKET MEANING:
+        • High Betweenness + Selling = DISTRIBUTION (dumping to retail)
+        • High Betweenness + Buying = ACCUMULATION (absorbing retail sells)
+        
+        EXAMPLE:
+        Broker 789 has Betweenness 85 = "Big player, very central position"
+        
+        SCORE RANGE: 0 (nobody needs them) to 100 (everyone goes through them)
 
         Returns:
-            Dict of broker_id -> normalised Betweenness score (0-100)
+            Dictionary: broker_id → score (0-100)
         """
         self._ensure_built()
         logger.info("Computing Betweenness Centrality …")
@@ -183,15 +273,28 @@ class BrokerNetworkAnalyzer:
 
     def compute_eigenvector(self) -> Dict[str, float]:
         """
-        Compute Eigenvector Centrality on the undirected graph.
-
-        Finds brokers that are connected to the most powerful other brokers.
-        A high score means you are part of the Dominant Institutional Cartel.
-
-        Falls back to Degree Centrality if power iteration fails to converge.
+        Find brokers in the "power circle" (connected to other powerful brokers).
+        
+        SIMPLE EXPLANATION:
+        You're important if you hang out with important people.
+        
+        Example:
+        • If you only know unknown people → you get a low score
+        • If you know CEOs and famous investors → you get a high score
+        
+        HIGH EIGENVECTOR means:
+        - You trade with other important brokers
+        - You're part of the "Inner Circle"
+        - You're in the Dominant Institutional Cartel
+        
+        This is like "prestige by association" in social networks.
+        
+        SCORE RANGE: 0 (outsider) to 100 (part of power circle)
+        
+        NOTE: If calculation fails, falls back to simpler "just count connections"
 
         Returns:
-            Dict of broker_id -> normalised Eigenvector score (0-100)
+            Dictionary: broker_id → score (0-100)
         """
         self._ensure_built()
         logger.info("Computing Eigenvector Centrality …")
@@ -232,16 +335,39 @@ class BrokerNetworkAnalyzer:
 
     def get_broker_stats(self) -> Dict[str, Dict]:
         """
-        Compute per-broker buy/sell/net statistics from the raw transaction data.
+        Calculate how much each broker bought and sold.
+        
+        WHAT YOU GET:
+        For each broker, calculates:
+        - total_bought: Total shares bought
+        - total_sold: Total shares sold  
+        - net_quantity: bought - sold (positive = net buyer, negative = net seller)
+        - total_volume: bought + sold (activity level)
+        - net_direction: "NET_BUYER", "NET_SELLER", or "NEUTRAL"
+        - Number of stocks they traded
+        - Number of transactions
+        
+        Real-world example:
+        {
+            "broker_123": {
+                "total_bought": 50000,
+                "total_sold": 30000,
+                "net_quantity": 20000,  # Bought 20000 more than sold
+                "net_direction": "NET_BUYER",
+                "total_volume": 80000  # Traded 80000 total
+            }
+        }
 
         Returns:
-            Dict of broker_id -> stats dict (total_bought, total_sold, net, etc.)
+            Dictionary: broker_id → stats dictionary
         """
         self._ensure_built()
 
         if self._broker_stats:
-            return self._broker_stats
+            return self._broker_stats  # Return cached results if already computed
 
+        # PART 1: Analyze all BUYING activity
+        # Group by buyer to see who bought what and how much
         buy_stats = (
             self.data
             .groupby("buyer")
@@ -255,6 +381,8 @@ class BrokerNetworkAnalyzer:
             .rename(columns={"buyer": "broker"})
         )
 
+        # PART 2: Analyze all SELLING activity
+        # Group by seller to see who sold what and how much
         sell_stats = (
             self.data
             .groupby("seller")
@@ -268,17 +396,25 @@ class BrokerNetworkAnalyzer:
             .rename(columns={"seller": "broker"})
         )
 
+        # PART 3: Combine buy and sell data
+        # Some brokers may only buy or only sell, so use "outer" join (include both)
         merged = (
             pd.merge(buy_stats, sell_stats, on="broker", how="outer")
-            .fillna(0)
+            .fillna(0)  # If a broker didn't buy, fill with 0, same for sell
         )
         merged["broker"] = merged["broker"].astype(str)
+        
+        # PART 4: Calculate net position
         merged["net_quantity"] = merged["total_bought"] - merged["total_sold"]
         merged["total_volume"] = merged["total_bought"] + merged["total_sold"]
+        
+        # PART 5: Label each broker's style
+        # Are they a buyer, seller, or neutral?
         merged["net_direction"] = merged["net_quantity"].apply(
             lambda x: "NET_BUYER" if x > 0 else ("NET_SELLER" if x < 0 else "NEUTRAL")
         )
 
+        # PART 6: Convert to dictionary for easy lookup
         self._broker_stats = {
             str(row["broker"]): row.to_dict()
             for _, row in merged.iterrows()
@@ -291,17 +427,46 @@ class BrokerNetworkAnalyzer:
 
     def get_market_maker_leaderboard(self, top_n: int = 15) -> List[Dict]:
         """
-        Return the top N brokers ranked by a composite centrality score.
+        GET THE TOP BROKERS - Ranked by overall importance.
+        
+        WHAT IS A LEADERBOARD?
+        Rankings like in sports, but for brokers:
+        
+        Rank 1: Broker with highest combined influence
+        Rank 2: Second most important
+        ... and so on
+        
+        HOW IS IMPORTANCE CALCULATED?
+        It's a blend of 3 scores (like grading a student):
+        
+        Composite Score = (PageRank × 0.45)  +  (Betweenness × 0.35)  +  (Eigenvector × 0.20)
+                          ↑ most important   ↑ medium important      ↑ less important
+        
+        WHY THIS BLEND?
+        - PageRank (45%): Shows who's central to everything
+        - Betweenness (35%): Shows who bridges different markets
+        - Eigenvector (20%): Shows who's in the power circle
+        
+        EXAMPLE OUTPUT:
+        [
+            {
+                "broker_id": "123",
+                "composite_score": 87.5,  ← Combined importance
+                "pagerank_score": 92,     ← PageRank component
+                "betweenness_score": 78,  ← Betweenness component  
+                "eigenvector_score": 85,  ← Eigenvector component
+                "net_direction": "NET_BUYER",
+                "total_volume": 150000,
+                ...
+            },
+            ...
+        ]
 
-        Composite = PageRank × 0.45 + Betweenness × 0.35 + Eigenvector × 0.20
-
-        Weights rationale:
-          - PageRank carries the most weight (dominance in global routing)
-          - Betweenness second (bridge role = information/flow control)
-          - Eigenvector third (cluster prestige)
+        Args:
+            top_n: How many brokers to return (default 15)
 
         Returns:
-            List of broker dicts sorted by composite_score descending
+            List of top brokers with scores, sorted best to worst
         """
         pr = self.compute_pagerank()
         bc = self.compute_betweenness()
@@ -347,19 +512,50 @@ class BrokerNetworkAnalyzer:
 
     def detect_wash_trades(self) -> List[Dict]:
         """
-        Detect suspected wash trades (circular/round-trip trading).
-
-        Methodology:
-          A wash trade is suspected when Broker A → Broker B AND Broker B → A
-          exist with highly *symmetric* volumes (one side mirrors the other).
-
-          Symmetry % = (1 - |Vol_AB - Vol_BA| / (Vol_AB + Vol_BA)) × 100
-
-          ≥ 80% symmetry → HIGH risk
-          ≥ 60% symmetry → MEDIUM risk
+        Find "Wash Trades" - suspicious circular trades between broker pairs.
+        
+        WHAT IS A WASH TRADE?
+        Imagine two brokers doing this:
+        
+        Day 1:
+        - Broker A sells 1000 shares to Broker B at Rs. 100 = Rs. 100,000
+        - Broker B sells 1000 shares to Broker A at Rs. 100 = Rs. 100,000
+        
+        Total volume reported = 2,000 shares
+        But REAL value change = 0 (they're back where they started)
+        
+        This is WASH TRADING - faking volume to manipulate the market!
+        
+        HOW WE DETECT IT:
+        We look for broker pairs where:
+        - A → B traded 950 shares
+        - B → A traded 1000 shares
+        - The volumes are VERY SIMILAR (symmetric)
+        
+        Symmetry % shows how similar:
+        - 100% = Perfectly matched (max suspicious)
+        - 60%  = Fairly similar
+        - 0%   = Completely opposite (not suspicious)
+        
+        CLASSIFICATION:
+        - ≥80% symmetry → HIGH risk (very suspicious)
+        - ≥60% symmetry → MEDIUM risk (worth investigating)
+        - <60% symmetry → Not considered wash trade
 
         Returns:
-            List of suspected wash trade pairs sorted by symmetry (desc)
+            List of suspected wash trades sorted by suspicion level (highest first)
+            
+        EXAMPLE OUTPUT:
+        [
+            {
+                "broker_a": "123",
+                "broker_b": "456",
+                "volume_a_to_b": 950,
+                "volume_b_to_a": 1000,
+                "symmetry_pct": 95.2,  ← Very suspicious!
+                "wash_trade_risk": "HIGH"
+            }
+        ]
         """
         self._ensure_built()
         logger.info("Scanning for wash trade patterns …")
@@ -367,26 +563,36 @@ class BrokerNetworkAnalyzer:
         wash_trades = []
         checked: set = set()
 
+        # Loop through all directed edges (A → B trades)
         for buyer, seller, fwd_data in self.G.edges(data=True):
+            # Create a unique pair so we check each broker-pair only once
+            # (Avoid checking A→B and B→A as separate pairs)
             pair = tuple(sorted([buyer, seller]))
             if pair in checked:
                 continue
             checked.add(pair)
 
+            # Check: Is there a REVERSE edge? (seller → buyer)
+            # If A→B exists but B→A doesn't, it's not a potential wash trade
             if not self.G.has_edge(seller, buyer):
                 continue
 
+            # STEP 1: Get volumes in both directions
             rev_data = self.G[seller][buyer]
-            fwd_qty = fwd_data.get("weight", 0)
-            rev_qty = rev_data.get("weight", 0)
+            fwd_qty = fwd_data.get("weight", 0)  # A sold to B
+            rev_qty = rev_data.get("weight", 0)  # B sold back to A
             total = fwd_qty + rev_qty
 
             if total == 0:
                 continue
 
+            # STEP 2: Calculate how "circular" this trade is
+            # If A→B = 1000 and B→A = 1000, they're perfectly circular (100%)
+            # If A→B = 1000 and B→A = 500, they're partially circular (~67%)
             imbalance = abs(fwd_qty - rev_qty) / total
             symmetry = round((1 - imbalance) * 100, 2)
 
+            # STEP 3: Only flag if sufficiently suspicious (≥60% circular)
             if symmetry >= 60:
                 wash_trades.append({
                     "broker_a": buyer,
@@ -400,6 +606,7 @@ class BrokerNetworkAnalyzer:
                     "wash_trade_risk": "HIGH" if symmetry >= 80 else "MEDIUM",
                 })
 
+        # Sort by most suspicious first
         wash_trades.sort(key=lambda x: x["symmetry_pct"], reverse=True)
         logger.info(f"Detected {len(wash_trades)} suspected wash trade pairs")
         return wash_trades
@@ -410,13 +617,48 @@ class BrokerNetworkAnalyzer:
 
     def get_stock_broker_activity(self, symbol: str) -> Dict:
         """
-        Get broker-level buy/sell breakdown for a specific stock.
+        Get the detailed trading breakdown for ONE stock.
+        
+        WHAT YOU LEARN:
+        For a stock like "AHL":
+        - Who bought it and how much?
+        - Who sold it and how much?
+        - At what prices?
+        - What percentage did top players control?
+        - Overall market price range
+        
+        KEY METRICS:
+        - VWAP (Volume-Weighted Average Price) = Fair price today
+        - Top 10 Buyers = Brokers who bought the most
+        - Top 10 Sellers = Brokers who sold the most
+        - Price Range = Difference between high and low
+        
+        REAL-WORLD USE:
+        "Who's buying AHL today? Are big players interested?" 
+        → Look at top_buyers and their volumes
+        
+        EXAMPLE OUTPUT:
+        {
+            "symbol": "AHL",
+            "total_transactions": 250,
+            "total_volume": 50000,
+            "vwap": 225.50,  ← Fair price
+            "price_min": 220,
+            "price_max": 230,
+            "top_buyers": [  ← Sorted by quantity
+                {"broker": "123", "quantity": 5000, "role": "BUYER"},
+                {"broker": "456", "quantity": 3000, "role": "BUYER"}
+            ],
+            "top_sellers": [
+                {"broker": "789", "quantity": 4500, "role": "SELLER"}
+            ]
+        }
 
         Args:
-            symbol: Stock ticker (e.g. "AHL")
+            symbol: Stock ticker code (e.g., "AHL", "ADBL", "NABIL")
 
         Returns:
-            Dict with top buyers, top sellers, VWAP, volume, price range
+            Dict with all activity details for that stock
         """
         stock_data = self.data[self.data["symbol"] == symbol]
 
@@ -477,22 +719,86 @@ class BrokerNetworkAnalyzer:
 
     def generate_market_alerts(self) -> List[Dict]:
         """
-        Generate actionable intelligence alerts based on network analysis.
-
-        Alert Types
-        -----------
-        DISTRIBUTION   – Top-tier (high-PageRank) brokers selling to peripheral retail
-        ACCUMULATION   – Top-tier brokers absorbing sells from peripheral brokers
-        DOMINANT_BUYER – Single broker controls ≥ 30% of buying for a stock
-        WASH_TRADE_RISK – Market-wide flag when high-risk circular trades are detected
+        AUTOMATIC ALERTS: Smart money movements and trading risks!
+        
+        This automatically scans the market and raises flags when:
+        
+        ═══════════════════════════════════════════════════════════
+        1️⃣  DISTRIBUTION ALERT
+        ═══════════════════════════════════════════════════════════
+        
+        WHAT IT MEANS:
+        Top institutional brokers are SELLING to retail brokers.
+        
+        PLAIN ENGLISH:
+        "Smart money is OFFLOADING this stock to regular traders"
+        
+        WHAT TO DO:
+        ⚠️ CAUTION - Don't buy, price may fall
+        
+        TRIGGERS WHEN:
+        ≥20% of day's volume is top brokers selling to retail
+        (≥40% = especially strong signal)
+        
+        ═══════════════════════════════════════════════════════════
+        2️⃣  ACCUMULATION ALERT
+        ═══════════════════════════════════════════════════════════
+        
+        WHAT IT MEANS:
+        Top institutional brokers are BUYING from retail brokers.
+        
+        PLAIN ENGLISH:
+        "Smart money is LOADING UP on this stock"
+        
+        WHAT TO DO:
+        👀 WATCH CAREFULLY - A rally may come after
+        
+        TRIGGERS WHEN:
+        ≥20% of day's volume is retail selling to top brokers
+        (≥40% = especially strong signal)
+        
+        ═══════════════════════════════════════════════════════════
+        3️⃣  DOMINANT BUYER ALERT
+        ═══════════════════════════════════════════════════════════
+        
+        WHAT IT MEANS:
+        ONE broker is buying ≥30% of all buying in this stock.
+        
+        PLAIN ENGLISH:
+        "One broker has massive control of buying today"
+        
+        WHAT TO DO:
+        🔍 INVESTIGATE - Is this coordinated or informed buying?
+        
+        TRIGGERS WHEN:
+        Single broker buys ≥30% of volume
+        (≥50% = concentration risk!)
+        
+        ═══════════════════════════════════════════════════════════
+        4️⃣  WASH TRADE RISK ALERT (Market-wide)
+        ═══════════════════════════════════════════════════════════
+        
+        WHAT IT MEANS:
+        Multiple broker pairs are trading in circles.
+        
+        PLAIN ENGLISH:
+        "Market volume may be artificially inflated"
+        
+        WHAT TO DO:
+        📊 DON'T chase volume spikes - actual volume may be lower
+        
+        TRIGGERS WHEN:
+        Multiple pairs show ≥80% circular (wash) trading
 
         Returns:
-            List of alert dicts sorted HIGH → MEDIUM → LOW severity
+            Sorted list of alerts (HIGH severity first, then MEDIUM, then LOW)
         """
         pr = self.compute_pagerank()
         broker_stats = self.get_broker_stats()
 
-        # Top 5 brokers by PageRank = "Smart Money" / "Market Makers"
+        # STEP 1: Define what "Smart Money" and "Retail" mean
+        # Smart Money = Top 5 brokers by PageRank (market leaders)
+        # Retail = Bottom third brokers (peripheral players)
         sorted_by_pr = sorted(pr.keys(), key=lambda x: pr.get(x, 0), reverse=True)
         top_brokers = set(sorted_by_pr[:5])
         # Bottom third = peripheral retail
@@ -501,6 +807,7 @@ class BrokerNetworkAnalyzer:
 
         alerts: List[Dict] = []
 
+        # STEP 2: Scan each stock for patterns
         for symbol in self.data["symbol"].unique():
             stock_data = self.data[self.data["symbol"] == symbol]
             total_volume = stock_data["quantity"].sum()
@@ -508,7 +815,8 @@ class BrokerNetworkAnalyzer:
             if total_volume == 0:
                 continue
 
-            # --- Distribution signal ---
+            # 🔴 ALERT TYPE 1: DISTRIBUTION
+            # Top brokers are SELLING to Bottom brokers
             dist_qty = stock_data[
                 stock_data["seller"].isin(top_brokers)
                 & stock_data["buyer"].isin(bottom_brokers)
@@ -532,7 +840,8 @@ class BrokerNetworkAnalyzer:
                     "metric": round(dist_ratio, 2),
                 })
 
-            # --- Accumulation signal ---
+            # 🟢 ALERT TYPE 2: ACCUMULATION
+            # Top brokers are BUYING from Bottom brokers
             acc_qty = stock_data[
                 stock_data["buyer"].isin(top_brokers)
                 & stock_data["seller"].isin(bottom_brokers)
@@ -555,7 +864,8 @@ class BrokerNetworkAnalyzer:
                     "metric": round(acc_ratio, 2),
                 })
 
-            # --- Dominant buyer alert ---
+            # 🟡 ALERT TYPE 3: DOMINANT BUYER
+            # One single broker controls ≥30% of buying volume
             buyer_totals = stock_data.groupby("buyer")["quantity"].sum()
             if len(buyer_totals) > 0:
                 max_buyer_pct = float(buyer_totals.max() / total_volume * 100)
@@ -577,7 +887,7 @@ class BrokerNetworkAnalyzer:
                         "metric": round(max_buyer_pct, 2),
                     })
 
-        # --- Global wash trade alert ---
+        # 🔵 ALERT TYPE 4: WASH TRADE RISK (Market-wide)
         wash_trades = self.detect_wash_trades()
         high_risk = [w for w in wash_trades if w["wash_trade_risk"] == "HIGH"]
         if high_risk:
@@ -596,6 +906,7 @@ class BrokerNetworkAnalyzer:
                 "metric": len(high_risk),
             })
 
+        # Sort alerts by severity (HIGH first, then MEDIUM, then LOW)
         severity_order = {"HIGH": 0, "MEDIUM": 1, "LOW": 2}
         alerts.sort(key=lambda x: severity_order.get(x["severity"], 3))
         return alerts
@@ -610,14 +921,55 @@ class BrokerNetworkAnalyzer:
         max_edges: int = 200,
     ) -> Dict:
         """
-        Return network data formatted for frontend graph visualisation
-        (e.g., React Flow, D3, vis.js).
+        Get data formatted for drawing the broker network diagram.
+        
+        WHAT YOU GET:
+        A "map" showing:
+        - Which brokers are connected (nodes/circles)
+        - How they trade with each other (edges/arrows)
+        - How important each broker is (larger circles = more important)
+        - Statistics about the network
+        
+        WHY THIS EXISTS:
+        So the frontend can draw a visual network diagram showing:
+        • Broker 123 (big circle) → Broker 456 (medium circle)
+        • Broker 456 → Broker 789 (small circle)
+        etc.
+        
+        LIMITATION:
+        We only show top {max_nodes} brokers to keep it readable
+        (default 50 brokers max, otherwise too cluttered)
+        
+        EXAMPLE OUTPUT:
+        {
+            "nodes": [
+                {
+                    "id": "123",
+                    "label": "Broker 123",
+                    "composite_score": 85.5,
+                    "size": 45  ← For drawing circle diameter
+                },
+                ...
+            ],
+            "edges": [
+                {
+                    "source": "123",
+                    "target": "456", 
+                    "weight": 5000  ← how much they traded
+                }
+            ],
+            "stats": {
+                "total_brokers": 1200,
+                "displayed_brokers": 50
+            }
+        }
 
-        Only the top `max_nodes` brokers by PageRank are included to keep
-        the visualisation readable.
+        Args:
+            max_nodes: Show at most this many brokers (default 50)
+            max_edges: Show at most this many connections (default 200)
 
         Returns:
-            Dict with keys: nodes, edges, stats
+            Dict ready to pass to a graph visualization library
         """
         pr = self.compute_pagerank()
         bc = self.compute_betweenness()
@@ -687,20 +1039,62 @@ class BrokerNetworkAnalyzer:
 
     def get_broker_profile(self, broker_id: str) -> Dict:
         """
-        Return a complete intelligence profile for a single broker.
-
-        Includes:
-          - All three centrality scores
-          - Buy / sell breakdown
-          - Top counterparties (who they trade with most)
-          - Top stocks traded
-          - Network degree (how many unique brokers they interact with)
+        Get complete intelligence file on ONE specific broker.
+        
+        WHAT YOU GET:
+        A detailed profile showing:
+        
+        ┌─ IMPORTANCE SCORES ──────────────────┐
+        │ - PageRank (who trades with them?)   │
+        │ - Betweenness (bridge role?)         │
+        │ - Eigenvector (power circle member?) │
+        │ - Composite (overall rating)         │
+        └──────────────────────────────────────┘
+        
+        ┌─ ACTIVITY ───────────────────────────┐
+        │ - Total bought vs sold               │
+        │ - Net direction (buyer or seller)    │
+        │ - Number of unique stocks traded     │
+        │ - Number of transactions             │
+        └──────────────────────────────────────┘
+        
+        ┌─ RELATIONSHIPS ──────────────────────┐
+        │ - Top 5 counterparties (who they    │
+        │   trade with most)                   │
+        │ - Favorite stocks to buy             │
+        │ - Favorite stocks to sell            │
+        └──────────────────────────────────────┘
+        
+        EXAMPLE OUTPUT FOR BROKER 123:
+        {
+            "broker_id": "123",
+            "composite_score": 67.8,
+            "pagerank_score": 70.5,
+            "total_bought": 100000,
+            "total_sold": 80000,
+            "net_quantity": 20000,
+            "net_direction": "NET_BUYER",
+            "top_bought_from": {
+                "456": 25000,  ← Bought 25000 from Broker 456
+                "789": 15000   ← Bought 15000 from Broker 789
+            },
+            "stocks_bought": {
+                "NABIL": 50000,
+                "AHL": 30000
+            }
+        }
+        
+        USE CASES:
+        - "Who is this broker? What's their style?"
+        - "Are they a buyer or seller?"
+        - "Who do they trade with most?"
+        - "What stocks do they specialize in?"
 
         Args:
-            broker_id: Broker identifier (as string or int)
+            broker_id: Broker ID to look up (string or number)
 
         Returns:
-            Profile dict, or {'error': ...} if broker not found
+            Complete profile dict, or error message if broker not found
         """
         self._ensure_built()
 
@@ -782,10 +1176,34 @@ def run_network_analysis(
     df: pd.DataFrame,
 ) -> Tuple[List[Dict], Dict, List[Dict], List[Dict]]:
     """
-    Run a full broker network analysis in one call.
+    ONE-COMMAND analysis of all broker activity.
+    
+    WHAT THIS DOES:
+    Runs the ENTIRE analysis in one go if you don't want to 
+    call individual methods.
+    
+    EQUIVALENT TO:
+    analyzer = BrokerNetworkAnalyzer(df)
+    leaderboard = analyzer.get_market_maker_leaderboard()
+    alerts = analyzer.generate_market_alerts()
+    wash_trades = analyzer.detect_wash_trades()
+    graph = analyzer.get_network_graph_data()
+    
+    EXAMPLE USAGE:
+    ```
+    import pandas as pd
+    df = pd.read_csv('floorsheet.csv')
+    leaderboard, graph_data, alerts, wash_trades = run_network_analysis(df)
+    ```
+    
+    WHAT YOU GET BACK:
+    1. leaderboard: Top 15 brokers ranked by importance
+    2. graph_data: Network visualization data  
+    3. alerts: All market alerts (DISTRIBUTION, ACCUMULATION, etc)
+    4. wash_trades: Suspected wash trade pairs
 
     Args:
-        df: Raw floorsheet DataFrame
+        df: Raw transaction DataFrame
 
     Returns:
         Tuple of (leaderboard, graph_data, alerts, wash_trades)

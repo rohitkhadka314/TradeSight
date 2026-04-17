@@ -81,8 +81,10 @@ export default function AuthPages({ onAuthenticated }) {
       if (!res.ok) {
         throw new Error(data.detail || 'Login failed')
       }
-      setToken(data.access_token)
       localStorage.setItem('token', data.access_token)
+      // Notify SubscriptionContext in the same tab to refresh user immediately
+      window.dispatchEvent(new Event('auth-token-changed'))
+      setToken(data.access_token)
       setMessage('Login successful')
       if (onAuthenticated) onAuthenticated(data.access_token)
       navigate('/forecast')
@@ -144,8 +146,10 @@ export default function AuthPages({ onAuthenticated }) {
       if (!res.ok) {
         throw new Error(data.detail || 'Google authentication failed')
       }
-      setToken(data.access_token)
       localStorage.setItem('token', data.access_token)
+      // Notify SubscriptionContext in the same tab to refresh user immediately
+      window.dispatchEvent(new Event('auth-token-changed'))
+      setToken(data.access_token)
       setMessage('Login successful with Google')
       if (onAuthenticated) onAuthenticated(data.access_token)
       navigate('/forecast')

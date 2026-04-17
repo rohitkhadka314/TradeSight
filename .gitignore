@@ -1,5 +1,7 @@
 # Logs
 .env
+.env.*
+!.env.example
 logs
 *.log
 npm-debug.log*
@@ -14,6 +16,8 @@ dist-ssr
 *.local
 .vite/
 frontend/.env
+frontend/.env.*
+!frontend/.env.example
 
 # Editor directories and files
 .vscode/*
@@ -70,6 +74,7 @@ migrate_to_postgres.py
 migrate_subscription.py 
 tradesight.db
 scrape_floorsheet.py
-floorsheet_data.csv
-results/
-SMART_MONEY_INTEGRATION.md
+# floorsheet_data.csv
+implementation_plan.md
+azure-setup.ps1
+azure-setup.sh

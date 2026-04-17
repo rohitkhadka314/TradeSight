@@ -1,0 +1,59 @@
+# Git
+.git
+.gitignore
+.github
+
+# Python
+__pycache__
+*.pyc
+*.pyo
+*.pyd
+*.pyc
+.Python
+*.egg-info
+.eggs
+dist
+build
+*.whl
+
+# Environment files (secrets must NOT go into the image)
+.env
+*.env
+.env.*
+!.env.example
+
+# Frontend (not needed in the backend image)
+frontend/
+node_modules/
+
+# Dev/test artifacts
+notebooks/
+Recordings/
+Daily/
+*.ipynb
+
+# Large data files
+floorsheet_data_2026-04-15_21-39-31.csv
+floorsheet_data_2026-04-16_18-00-06.csv
+
+backend/data/
+backend/uploads/
+backend/cache/
+
+# Windows-specific TA-Lib wheel (replaced by Linux build in Dockerfile)
+backend/ta_lib-*.whl
+
+# Docs
+README.md
+
+
+# VS Code / IDE
+.vscode/
+.idea/
+*.suo
+*.user
+
+# Docker
+Dockerfile
+.dockerignore
+ForeSight/
