@@ -47,7 +47,7 @@ export default function ForecastPage({ token, onLogout }) {
   
   const [ticker, setTicker] = useState('')
   const [tickers, setTickers] = useState([])
-  const [days, setDays] = useState(7)
+  const [days, setDays] = useState('10')
   const [historical, setHistorical] = useState([])
   const [forecast, setForecast] = useState([])
   const [loading, setLoading] = useState(false)
@@ -153,7 +153,7 @@ export default function ForecastPage({ token, onLogout }) {
     try {
       const params = new URLSearchParams({
         ticker,
-        days,
+        days: parseInt(days, 10),
         use_price_action: usePriceAction,
         candlestick_patterns: selectedFeatures.candlestick_patterns,
         momentum_indicators: selectedFeatures.momentum_indicators,
@@ -204,10 +204,24 @@ export default function ForecastPage({ token, onLogout }) {
     }
   }
 
+  const handleDaysBlur = () => {
+    const parsed = parseInt(days, 10)
+    if (isNaN(parsed)) {
+      setDays('10')
+    } else if (parsed < 10) {
+      setDays('10')
+    } else if (parsed > 60) {
+      setDays('60')
+    } else {
+      setDays(String(parsed))
+    }
+  }
+
   const handleSubmit = (e) => {
     e.preventDefault()
-    if (days < 5 || days > 30) {
-      setError('Days must be between 5 and 30.')
+    const parsedDays = parseInt(days, 10)
+    if (isNaN(parsedDays) || parsedDays < 10 || parsedDays > 60) {
+      setError('Days must be between 10 and 60.')
       return
     }
     fetchForecast()
@@ -705,12 +719,15 @@ export default function ForecastPage({ token, onLogout }) {
               <label className="block text-sm font-medium text-gray-300 mb-2">Days to forecast</label>
               <input
                 type="number"
-                min="5"
-                max="30"
+                min="10"
+                max="60"
                 value={days}
-                onChange={(e) => setDays(Number(e.target.value))}
+                placeholder="10"
+                onChange={(e) => setDays(e.target.value)}
+                onBlur={handleDaysBlur}
                 className="w-20 rounded-lg bg-[#0f0f12] border border-[#1f1f24] text-white px-4 py-2.5 focus:border-[#1cd4a8] focus:outline-none focus:ring-2 focus:ring-[#1cd4a8]/20 transition-all"
               />
+              <p className="text-xs text-gray-500 mt-1">10 – 60 days</p>
             </div>
             <div className="md:col-span-2 flex items-end">
               <label className="flex items-center space-x-2 text-sm text-gray-300 cursor-pointer">
@@ -762,45 +779,47 @@ export default function ForecastPage({ token, onLogout }) {
                 'Get Forecast'
               )}
             </button>
-            <button
-              type="button"
-              disabled={evalLoading || !ticker}
-              onClick={async () => {
-                setEvalLoading(true)
-                setEvalError('')
-                setEvalResult(null)
-                try {
-                  const res = await fetch(
-                    `${API_BASE}/forecast/evaluate?ticker=${ticker}&test_days=${days}`,
-                    { headers: { Authorization: `Bearer ${token}` } }
-                  )
-                  const data = await res.json()
-                  if (res.ok) {
-                    setEvalResult(data)
-                  } else {
-                    setEvalError(data.detail || 'Evaluation failed')
+            <div className="flex-1 flex flex-col gap-1">
+              <button
+                type="button"
+                disabled={evalLoading || !ticker}
+                onClick={async () => {
+                  setEvalLoading(true)
+                  setEvalError('')
+                  setEvalResult(null)
+                  try {
+                    const res = await fetch(
+                      `${API_BASE}/forecast/evaluate?ticker=${ticker}&test_days=${days}`,
+                      { headers: { Authorization: `Bearer ${token}` } }
+                    )
+                    const data = await res.json()
+                    if (res.ok) {
+                      setEvalResult(data)
+                    } else {
+                      setEvalError(data.detail || 'Evaluation failed')
+                    }
+                  } catch (err) {
+                    setEvalError(`Error: ${err.message}`)
+                  } finally {
+                    setEvalLoading(false)
                   }
-                } catch (err) {
-                  setEvalError(`Error: ${err.message}`)
-                } finally {
-                  setEvalLoading(false)
-                }
-              }}
-              className="flex-1 bg-[#0f0f12] border border-[#1f1f24] hover:border-[#1cd4a8]/50 text-gray-300 hover:text-[#1cd4a8] font-bold py-3 rounded-lg transition-all disabled:opacity-50 disabled:cursor-not-allowed"
-            >
-              {evalLoading ? (
-                <span className="flex items-center justify-center">
-                  <Activity className="w-5 h-5 mr-2 animate-spin" />
-                  Evaluating…
-                </span>
-              ) : (
-                'Evaluate Accuracy'
-              )}
-            </button>
+                }}
+                className="w-full bg-[#0f0f12] border border-[#1f1f24] hover:border-[#1cd4a8]/50 text-gray-300 hover:text-[#1cd4a8] font-bold py-3 rounded-lg transition-all disabled:opacity-50 disabled:cursor-not-allowed"
+              >
+                {evalLoading ? (
+                  <span className="flex items-center justify-center">
+                    <Activity className="w-5 h-5 mr-2 animate-spin" />
+                    Evaluating…
+                  </span>
+                ) : (
+                  'Evaluate Accuracy'
+                )}
+              </button>
+              <p className="text-xs text-gray-500 px-1">
+                Trains on all data except the last {days} days, forecasts them, and compares against actuals.
+              </p>
+            </div>
           </div>
-          <p className="text-xs text-gray-500 mt-1.5">
-            "Evaluate Accuracy" trains on all data except the last {days} days, forecasts them, and compares against actuals.
-          </p>
           {message && (
             <div className="mt-4 bg-green-500/10 border border-green-500/20 text-green-400 px-4 py-3 rounded-lg">
               {message}

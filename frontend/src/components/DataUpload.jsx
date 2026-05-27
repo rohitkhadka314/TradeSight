@@ -1,5 +1,5 @@
 import React, { useState, useRef } from 'react'
-import { Upload, X, CheckCircle, AlertCircle, BarChart3, Activity, Target, LineChart } from 'lucide-react'
+import { Upload, X, CheckCircle, AlertCircle, BarChart3, Activity, LineChart } from 'lucide-react'
 
 const API_BASE = import.meta.env.VITE_API_BASE_URL || 'http://127.0.0.1:8000'
 
@@ -233,48 +233,7 @@ export default function DataUpload({ token }) {
     }
   }
 
-  const handleBacktest = async (fileId) => {
-    startOperation(fileId, 'backtest')
-    try {
-      const res = await fetch(`${API_BASE}/forecast/upload-backtest`, {
-        method: 'POST',
-        headers: {
-          'Authorization': `Bearer ${token}`,
-          'Content-Type': 'application/json',
-        },
-        body: JSON.stringify({
-          file_id: fileId,
-          initial_capital: 10000,
-          sma_short: 20,
-          sma_long: 50,
-          ema_period: 12,
-          rsi_period: 14,
-          rsi_oversold: 30,
-          rsi_overbought: 70,
-          use_sma: true,
-          use_rsi: true,
-          use_macd: false,
-          use_bb: false,
-        }),
-      })
 
-      const data = await res.json()
-
-      if (!res.ok) {
-        throw new Error(data.detail || 'Backtest failed')
-      }
-
-      setOperationResults({
-        type: 'backtest',
-        data,
-      })
-      setShowResultsModal(true)
-    } catch (err) {
-      setError(err.message)
-    } finally {
-      endOperation()
-    }
-  }
 
   // Results Modal
   const renderResultsModal = () => {
@@ -290,10 +249,8 @@ export default function DataUpload({ token }) {
             <h3 className="text-xl font-bold text-white flex items-center">
               {type === 'forecast' && <Activity className="w-5 h-5 mr-2 text-[#1cd4a8]" />}
               {type === 'risk' && <AlertCircle className="w-5 h-5 mr-2 text-[#1cd4a8]" />}
-              {type === 'backtest' && <Target className="w-5 h-5 mr-2 text-[#1cd4a8]" />}
               {type === 'forecast' && 'Forecast Results'}
               {type === 'risk' && 'Risk Analysis Results'}
-              {type === 'backtest' && 'Backtest Results'}
             </h3>
             <button
               onClick={() => setShowResultsModal(false)}
@@ -398,65 +355,7 @@ export default function DataUpload({ token }) {
               </>
             )}
 
-            {type === 'backtest' && (
-              <>
-                <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
-                  <div className="bg-[#0a0a0f] border border-[#1f1f24] rounded-lg p-4 text-center">
-                    <p className="text-xs text-gray-400 mb-1">Total Return</p>
-                    <p className={`text-2xl font-bold ${data.total_return >= 0 ? 'text-green-400' : 'text-red-400'}`}>
-                      {parseFloat(data.total_return).toFixed(2)}%
-                    </p>
-                  </div>
-                  <div className="bg-[#0a0a0f] border border-[#1f1f24] rounded-lg p-4 text-center">
-                    <p className="text-xs text-gray-400 mb-1">Win Rate</p>
-                    <p className="text-2xl font-bold text-white">{parseFloat(data.win_rate).toFixed(1)}%</p>
-                  </div>
-                  <div className="bg-[#0a0a0f] border border-[#1f1f24] rounded-lg p-4 text-center">
-                    <p className="text-xs text-gray-400 mb-1">Total Trades</p>
-                    <p className="text-2xl font-bold text-white">{data.num_trades}</p>
-                  </div>
-                  <div className="bg-[#0a0a0f] border border-[#1f1f24] rounded-lg p-4 text-center">
-                    <p className="text-xs text-gray-400 mb-1">Max Drawdown</p>
-                    <p className="text-2xl font-bold text-red-400">{parseFloat(data.max_drawdown).toFixed(2)}%</p>
-                  </div>
-                </div>
 
-                <div className="grid grid-cols-2 md:grid-cols-3 gap-4">
-                  <div className="bg-[#0a0a0f] border border-[#1f1f24] rounded-lg p-4 text-center">
-                    <p className="text-xs text-gray-400 mb-1">Profitable Trades</p>
-                    <p className="text-lg font-bold text-green-400">{data.profitable_trades}</p>
-                  </div>
-                  <div className="bg-[#0a0a0f] border border-[#1f1f24] rounded-lg p-4 text-center">
-                    <p className="text-xs text-gray-400 mb-1">Losing Trades</p>
-                    <p className="text-lg font-bold text-red-400">{data.losing_trades}</p>
-                  </div>
-                  <div className="bg-[#0a0a0f] border border-[#1f1f24] rounded-lg p-4 text-center">
-                    <p className="text-xs text-gray-400 mb-1">Avg P/L per Trade</p>
-                    <p className={`text-lg font-bold ${data.avg_profit_per_trade >= 0 ? 'text-green-400' : 'text-red-400'}`}>
-                      {parseFloat(data.avg_profit_per_trade).toFixed(2)}%
-                    </p>
-                  </div>
-                </div>
-
-                {data.equity_curve && data.equity_curve.length > 0 && (
-                  <div className="bg-[#0a0a0f] border border-[#1f1f24] rounded-lg p-4">
-                    <h4 className="font-semibold text-white mb-3">Equity Curve</h4>
-                    <LineSeries
-                      data={data.equity_curve.map((val, idx) => ({ date: idx, value: val }))}
-                      color="#1cd4a8"
-                      height={200}
-                    />
-                  </div>
-                )}
-
-                <div className="bg-yellow-500/10 border border-yellow-500/20 rounded-lg p-4 flex items-start">
-                  <AlertCircle className="w-5 h-5 text-yellow-400 mr-2 flex-shrink-0 mt-0.5" />
-                  <p className="text-xs text-yellow-400">
-                    Past performance does not guarantee future results. Backtest results are based on historical data.
-                  </p>
-                </div>
-              </>
-            )}
           </div>
         </div>
       </div>
@@ -638,7 +537,7 @@ export default function DataUpload({ token }) {
                 </div>
 
                 {/* Action Buttons */}
-                <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
                   <button
                     onClick={() => handleForecast(file.file_id)}
                     disabled={operationInProgress.loading}
@@ -657,16 +556,6 @@ export default function DataUpload({ token }) {
                   >
                     <AlertCircle className="w-4 h-4 mr-2" />
                     Risk Analysis
-                  </button>
-
-                  <button
-                    onClick={() => handleBacktest(file.file_id)}
-                    disabled={operationInProgress.loading}
-                    className="bg-[#1cd4a8]/10 hover:bg-[#1cd4a8]/20 border border-[#1cd4a8]/30 text-[#1cd4a8] px-4 py-2.5 rounded-lg transition-all text-sm font-medium flex items-center justify-center disabled:opacity-50"
-                    title="Run backtesting strategies"
-                  >
-                    <Target className="w-4 h-4 mr-2" />
-                    Backtest
                   </button>
                 </div>
 
