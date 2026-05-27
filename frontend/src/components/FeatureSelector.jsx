@@ -67,6 +67,7 @@ const FeatureSelector = ({
     <div className="bg-[#0f0f12] rounded-lg border border-[#1f1f24] overflow-hidden">
       {/* Header */}
       <button
+        type="button"
         onClick={() => onExpandChange(!expanded)}
         className="w-full px-4 py-3 flex items-center justify-between hover:bg-[#15151a] transition-colors"
       >
@@ -92,6 +93,7 @@ const FeatureSelector = ({
           {/* Select All / Deselect All */}
           <div className="mb-4 pb-4 border-b border-[#1f1f24]">
             <button
+              type="button"
               onClick={handleSelectAll}
               className="text-sm text-[#1cd4a8] hover:text-[#15e6b1] font-medium transition-colors"
             >
