@@ -34,7 +34,7 @@ if not os.environ.get("USER_AGENT"):
 NEPSE_SOURCES = [
     {
         "name": "Sharesansar",
-        "url": "https://www.sharesansar.com/category/latest",
+        "url": "https://www.sharesansar.com/news-page",
         "tags": ["p", "h1", "h2", "h3", "article", "li"],
     },
     {
@@ -44,7 +44,7 @@ NEPSE_SOURCES = [
     },
     {
         "name": "Nepse Alpha",
-        "url": "https://nepsealpha.com/news",
+        "url": "https://nepsealpha.com/all-news?cid=1",
         "tags": ["p", "h1", "h2", "h3", "article"],
     },
 ]
