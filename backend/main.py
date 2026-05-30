@@ -54,7 +54,7 @@ async def validation_exception_handler(request, exc):
     )
 
 # CORS — reads from ALLOWED_ORIGINS env var (comma-separated).
-# Default: localhost only. Production: set to your Static Web App URL in Azure.
+# Default: localhost only. P
 _raw_origins = os.getenv("ALLOWED_ORIGINS", "http://localhost:5173,http://localhost:5174,http://127.0.0.1:5173")
 allowed_origins = [o.strip() for o in _raw_origins.split(",") if o.strip()]
 
@@ -67,11 +67,10 @@ app.add_middleware(
 )
 
 
-@app.get("/health")
-def health():
+@app.api_route("/health", methods=["GET", "HEAD"])
+async def health():
     """Simple health check."""
     return {"status": "ok"}
-
 
 # Mount routers
 app.include_router(auth.router)
