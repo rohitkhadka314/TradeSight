@@ -1,16 +1,16 @@
-# ForeSight - AI-Powered Stock Market Prediction Platform
+# TradeSight - AI-Powered Stock Market Prediction Platform
 
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](https://opensource.org/licenses/MIT)
 [![Python 3.11+](https://img.shields.io/badge/Python-3.11%2B-blue)](https://www.python.org/)
 [![React 19+](https://img.shields.io/badge/React-19%2B-61DAFB?logo=react)](https://react.dev/)
 [![FastAPI](https://img.shields.io/badge/FastAPI-0.104%2B-009688)](https://fastapi.tiangolo.com/)
 
-ForeSight (TradeSight) is a **full-stack AI-powered stock market prediction and analysis platform** that combines cutting-edge machine learning models, real-time news sentiment analysis, and advanced portfolio optimization tools.
+TradeSight (TradeSight) is a **full-stack AI-powered stock market prediction and analysis platform** that combines cutting-edge machine learning models, real-time news sentiment analysis, and advanced portfolio optimization tools.
 
 ## 🎯 Key Features
 
 ### 📊 Stock Price Forecasting
-- **TimeGPT Integration**: Pre-trained transformer model for accurate time series forecasting
+- **TimeGPT Integration**: Pre-trained  time series foundational model for experimental financial time series forecasting
 - **ARIMA Fallback**: Automatic fallback when API rate limits are exceeded
 - **Technical Indicators**: 30+ TA-Lib indicators (RSI, MACD, Bollinger Bands, ATR, etc.)
 - **Candlestick Patterns**: DOJI, HAMMER, SHOOTING STAR, ENGULFING detection
@@ -85,11 +85,11 @@ ForeSight (TradeSight) is a **full-stack AI-powered stock market prediction and 
 | **NetworkX** | 3.0+ | Graph analysis |
 
 ### Database
-| Type | Development | Production |
-|------|-----------|-----------|
-| **SQLite** | ✅ Primary | ❌ Fallback only |
-| **PostgreSQL** | ❌ Optional | ✅ Primary |
-| **Location** | `./tradesight.db` | RDS/Cloud DB |
+| Type | Development 
+|------|-----------
+| **SQLite** | ✅ Primary 
+| **PostgreSQL** | ❌ Optional 
+| **Location** | `./tradesight.db` 
 
 ## 🚀 Quick Start
 
@@ -100,8 +100,8 @@ ForeSight (TradeSight) is a **full-stack AI-powered stock market prediction and 
 
 ### 1️⃣ Clone Repository
 ```bash
-git clone https://github.com/yourusername/ForeSight.git
-cd ForeSight
+git clone https://github.com/yourusername/TradeSight.git
+cd TradeSight
 ```
 
 ### 2️⃣ Backend Setup (5 minutes)
@@ -109,10 +109,10 @@ cd ForeSight
 ```bash
 # Activate Python virtual environment
 # Windows PowerShell
-.\ForeSight\Scripts\Activate.ps1
+.\TradeSight\Scripts\Activate.ps1
 
 # macOS/Linux
-source ForeSight/bin/activate
+source TradeSight/bin/activate
 
 # Install dependencies
 pip install -r requirements.txt
@@ -163,7 +163,7 @@ npm run dev
 ## 📁 Project Structure
 
 ```
-ForeSight/
+TradeSight/
 ├── backend/                          # Python FastAPI backend
 │   ├── main.py                       # Application entry point
 │   ├── database.py                   # SQLAlchemy configuration
@@ -412,42 +412,6 @@ Three comprehensive documentation files are included:
    - Query patterns & optimization
    - Backup & recovery procedures
    - Performance tuning
-
-## 🚢 Deployment
-
-### Docker Deployment
-
-```bash
-# Build multi-stage image
-docker build -t tradesight-backend .
-
-# Run container
-docker run -p 8000:8000 \
-  -e DATABASE_URL=postgresql://... \
-  -e SECRET_KEY=... \
-  -e NIXTLA_API_KEY=... \
-  tradesight-backend
-```
-
-### Azure Static Web Apps
-
-```bash
-# Deploy frontend
-az staticwebapp create --resource-group mygroup --name tradesight
-
-# Configure backend API proxy in staticwebapp.config.json
-```
-
-### Cloud Deployment Checklist
-- [ ] Set `ALLOWED_ORIGINS` to production domain
-- [ ] Generate strong `SECRET_KEY` (32+ chars)
-- [ ] Configure PostgreSQL database
-- [ ] Set up API keys (Nixtla, Groq, Google)
-- [ ] Enable HTTPS
-- [ ] Configure CORS properly
-- [ ] Set up logging & monitoring
-- [ ] Regular database backups
-- [ ] Rate limiting on API endpoints
 
 ## 🐛 Troubleshooting
 
