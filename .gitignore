@@ -79,3 +79,7 @@ scrape_floorsheet.py
 implementation_plan.md
 azure-setup.ps1
 azure-setup.sh
+pytest.ini
+.pytest_cache/
+uploads/
+tests/
