@@ -25,7 +25,9 @@ _SQLITE_FALLBACK = "sqlite:///./tradesight.db"
 def _get_database_url():
     """Determine database URL with intelligent fallback."""
     if not _PRIMARY_DATABASE_URL:
+        print("⚠️ No DATABASE_URL provided. Falling back to SQLite for development.")
         return _SQLITE_FALLBACK
+    
     return _PRIMARY_DATABASE_URL
 
 DATABASE_URL = _get_database_url()
